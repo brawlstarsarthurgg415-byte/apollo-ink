@@ -17,7 +17,7 @@ docs/         # arquitetura e roteiro técnico
 ```
 
 ## Estado atual
-A fundação inicial inclui os dois projetos Expo e telas iniciais. O monitoramento local no Apollo Device é um protótipo. Pareamento remoto, notificações push e gerenciamento Android ainda precisam ser implementados e testados.
+Os dois projetos Expo têm telas iniciais. O Apollo Device contém leitura local de bateria e lembrete local de bateria baixa. O Guardian ainda é um painel demonstrativo. Pareamento remoto, sincronização, notificações push e gerenciamento Android autorizado ainda precisam ser implementados e testados.
 
 ## Executar
 Requer Node.js e npm. Na raiz:
@@ -27,8 +27,10 @@ npm run guardian
 npm run device
 ```
 
-## Build de validação
-O workflow de integração contínua valida a instalação e exporta os bundles Android dos dois aplicativos. Isso **não é ainda um APK instalável**. Para gerar APK/AAB de produção será necessário configurar uma conta e credenciais de build Android (por exemplo, EAS Build) e testar em aparelhos reais.
+## Compilação Android
+O GitHub Actions compila **APKs de depuração instaláveis** para Apollo Guardian e Apollo Device. Abra a aba Actions do repositório, entre na execução mais recente concluída com sucesso e baixe os artefatos `apollo-guardian-debug-apk` e `apollo-device-debug-apk`. Cada artefato é um ZIP que contém o APK correspondente.
+
+Esses são APKs de depuração para testes, não versões de lançamento assinadas para distribuição pública. Antes de publicar, ainda serão necessários assinatura de release, política de privacidade, testes em aparelhos reais e revisão de segurança.
 
 ## Limitações e segurança
 - Android e iOS controlam a execução em segundo plano; nenhum app comum garante alertas quando o telefone está desligado.
