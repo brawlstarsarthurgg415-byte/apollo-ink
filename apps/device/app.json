@@ -5,8 +5,15 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "android": { "package": "ink.apollo.device" },
-    "ios": { "bundleIdentifier": "ink.apollo.device" },
-    "plugins": ["expo-notifications"]
+    "android": {
+      "package": "ink.apollo.device"
+    },
+    "ios": {
+      "bundleIdentifier": "ink.apollo.device"
+    },
+    "plugins": [
+      "expo-notifications",
+      "expo-camera"
+    ]
   }
 }
