@@ -5,7 +5,14 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "android": { "package": "ink.apollo.guardian" },
-    "ios": { "bundleIdentifier": "ink.apollo.guardian" }
+    "android": {
+      "package": "ink.apollo.guardian"
+    },
+    "ios": {
+      "bundleIdentifier": "ink.apollo.guardian"
+    },
+    "plugins": [
+      "react-native-svg"
+    ]
   }
 }
