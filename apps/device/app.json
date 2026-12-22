@@ -7,6 +7,6 @@
     "userInterfaceStyle": "dark",
     "android": { "package": "ink.apollo.device" },
     "ios": { "bundleIdentifier": "ink.apollo.device" },
-    "plugins": ["expo-battery", "expo-notifications"]
+    "plugins": ["expo-notifications"]
   }
 }
