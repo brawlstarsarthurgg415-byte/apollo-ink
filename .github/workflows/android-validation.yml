@@ -1,4 +1,4 @@
-name: Android bundle validation
+name: Android APK build and validation
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  export-android:
+  build-android:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -27,6 +27,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install dependencies
         run: npm install
       - name: Check Expo dependencies
@@ -35,9 +40,21 @@ jobs:
       - name: Export Android bundle
         working-directory: apps/${{ matrix.app }}
         run: npx expo export --platform android --output-dir ../../artifacts/${{ matrix.app }}
-      - name: Upload bundle
+      - name: Generate native Android project
+        working-directory: apps/${{ matrix.app }}
+        run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Build debug APK
+        working-directory: apps/${{ matrix.app }}/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Upload Android bundle
         uses: actions/upload-artifact@v4
         with:
           name: apollo-${{ matrix.app }}-android-bundle
           path: artifacts/${{ matrix.app }}
+          if-no-files-found: error
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-${{ matrix.app }}-debug-apk
+          path: apps/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
