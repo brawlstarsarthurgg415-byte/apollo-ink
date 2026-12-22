@@ -1,0 +1,35 @@
+name: Android bundle validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  export-android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [guardian, device]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Export Android bundle
+        working-directory: apps/${{ matrix.app }}
+        run: npx expo export --platform android --output-dir ../../artifacts/${{ matrix.app }}
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-${{ matrix.app }}-android-bundle
+          path: artifacts/${{ matrix.app }}
+          if-no-files-found: error
