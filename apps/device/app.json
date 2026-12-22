@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Apollo Device",
+    "slug": "apollo-device",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": { "package": "ink.apollo.device" },
+    "ios": { "bundleIdentifier": "ink.apollo.device" },
+    "plugins": ["expo-battery", "expo-notifications"]
+  }
+}
