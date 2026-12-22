@@ -24,7 +24,6 @@ export default function App() {
   }
 
   function finishDemo() {
-    setDevices(current => [...current, { id: invite, name: childName.trim(), status: "Aguardando conexão", battery: "—" }]);
     setChildName("");
     setPin("");
     setInvite("");
