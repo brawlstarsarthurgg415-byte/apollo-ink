@@ -1,0 +1,10 @@
+{
+  "name": "apollo-ink",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "guardian": "npm run start --workspace @apollo-ink/guardian",
+    "device": "npm run start --workspace @apollo-ink/device"
+  }
+}
