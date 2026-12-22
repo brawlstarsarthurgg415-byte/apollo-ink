@@ -2,13 +2,18 @@
   "name": "@apollo-ink/guardian",
   "version": "0.1.0",
   "private": true,
-  "main": "expo/AppEntry",
-  "scripts": { "start": "expo start" },
+  "main": "./index.js",
+  "scripts": {
+    "start": "expo start"
+  },
   "dependencies": {
     "expo": "~54.0.0",
     "expo-status-bar": "~3.0.0",
     "react": "19.1.0",
     "react-native": "0.81.5"
   },
-  "devDependencies": { "@types/react": "~19.1.10", "typescript": "~5.9.2" }
+  "devDependencies": {
+    "@types/react": "~19.1.10",
+    "typescript": "~5.9.2"
+  }
 }
