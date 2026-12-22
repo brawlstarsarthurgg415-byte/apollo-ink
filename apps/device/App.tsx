@@ -5,7 +5,7 @@ import * as Battery from "expo-battery";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 
-type Screen = "home" | "scan" | "pin" | "settings";
+type Screen = "home" | "scan" | "pin" | "settings-pin" | "settings";
 const LOW_BATTERY_LIMIT = 20;
 
 export default function App() {
@@ -16,6 +16,7 @@ export default function App() {
   const [scanned,setScanned]=useState(false);
   const [invite,setInvite]=useState("");
   const [pin,setPin]=useState("");
+  const [settingsPin,setSettingsPin]=useState("");
   const [message,setMessage]=useState("");
 
   useEffect(()=>{
@@ -64,7 +65,7 @@ export default function App() {
       <Text style={s.eyebrow}>ESTE APARELHO</Text><Text style={s.title}>Tudo em ordem?</Text><Text style={s.subtitle}>Veja a bateria e conecte este celular ao responsável.</Text>
       <View style={s.batteryCard}><Text style={s.cardLabel}>NÍVEL DA BATERIA</Text><Text style={s.percent}>{level===null?"—":level+"%"}</Text><Text style={s.charge}>{charging?"Carregando":"Não está carregando"}</Text><View style={s.track}><View style={[s.fill,{width:(level??0)+"%"}]}/></View></View>
       <TouchableOpacity style={s.primary} onPress={openScanner}><Text style={s.primaryText}>Conectar ao responsável</Text></TouchableOpacity>
-      <TouchableOpacity style={s.secondary} onPress={()=>setScreen("settings")}><Text style={s.secondaryText}>Configurações</Text></TouchableOpacity>
+      <TouchableOpacity style={s.secondary} onPress={()=>{setSettingsPin("");setMessage("");setScreen("settings-pin");}}><Text style={s.secondaryText}>Configurações</Text></TouchableOpacity>
       <View style={s.info}><Text style={s.infoTitle}>Lembrete de bateria</Text><Text style={s.infoText}>Quando a bateria estiver em 20% ou menos, este aparelho poderá mostrar um aviso para carregar.</Text></View>
     </ScrollView>}
     {screen==="scan"&&<View style={s.content}>
@@ -82,7 +83,7 @@ export default function App() {
       <TouchableOpacity style={[s.primary,pin.length!==6&&s.disabled]} disabled={pin.length!==6} onPress={submitPin}><Text style={s.primaryText}>Continuar</Text></TouchableOpacity>
       {message!==""&&<View style={s.warning}><Text style={s.warningText}>{message}</Text></View>}
     </ScrollView>}
-    {screen==="settings"&&<View style={s.content}><TouchableOpacity onPress={()=>setScreen("home")}><Text style={s.back}>Voltar</Text></TouchableOpacity><Text style={s.eyebrow}>PREFERÊNCIAS</Text><Text style={s.title}>Configurações</Text><View style={s.info}><Text style={s.infoTitle}>Acesso protegido</Text><Text style={s.infoText}>Depois do pareamento, alterações importantes deverão pedir a senha do responsável. A validação segura dessa senha será ativada junto com o serviço de conexão.</Text></View></View>}
+    {screen==="settings-pin"&&<ScrollView contentContainerStyle={s.content}><TouchableOpacity onPress={()=>setScreen("home")}><Text style={s.back}>Voltar</Text></TouchableOpacity><Text style={s.eyebrow}>ÁREA PROTEGIDA</Text><Text style={s.title}>Senha do responsável</Text><Text style={s.subtitle}>Para abrir as configurações deste aparelho, digite a senha criada no Apollo Guardian.</Text><Text style={s.fieldLabel}>Senha de 6 números</Text><TextInput value={settingsPin} onChangeText={v=>setSettingsPin(v.replace(/\\D/g,"").slice(0,6))} keyboardType="number-pad" secureTextEntry maxLength={6} placeholder="Digite a senha" placeholderTextColor="#8995A5" style={s.input}/><TouchableOpacity style={[s.primary,settingsPin.length!==6&&s.disabled]} disabled={settingsPin.length!==6} onPress={()=>setMessage("A senha ainda não pode ser validada: primeiro é necessário concluir o vínculo seguro com o Apollo Guardian.")}><Text style={s.primaryText}>Desbloquear configurações</Text></TouchableOpacity>{message!==""&&<View style={s.warning}><Text style={s.warningText}>{message}</Text></View>}</ScrollView>}
   </SafeAreaView>;
 }
 const s=StyleSheet.create({
