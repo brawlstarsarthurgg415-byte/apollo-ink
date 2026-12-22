@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Apollo Guardian",
+    "slug": "apollo-guardian",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": { "package": "ink.apollo.guardian" },
+    "ios": { "bundleIdentifier": "ink.apollo.guardian" }
+  }
+}
