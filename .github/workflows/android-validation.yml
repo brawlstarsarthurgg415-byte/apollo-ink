@@ -18,8 +18,8 @@ jobs:
       matrix:
         app: [guardian, device]
     steps:
-      - name: Check out current main branch
-        uses: actions/checkout@v4
+      - name: Check out SHA-256 repository
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 1
@@ -29,6 +29,9 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Check Expo dependencies
+        working-directory: apps/${{ matrix.app }}
+        run: npx expo install --check
       - name: Export Android bundle
         working-directory: apps/${{ matrix.app }}
         run: npx expo export --platform android --output-dir ../../artifacts/${{ matrix.app }}
