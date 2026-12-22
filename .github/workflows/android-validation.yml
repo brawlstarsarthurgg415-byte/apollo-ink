@@ -42,7 +42,12 @@ jobs:
         run: npx expo export --platform android --output-dir ../../artifacts/${{ matrix.app }}
       - name: Generate native Android project
         working-directory: apps/${{ matrix.app }}
+        env:
+          CI: '1'
         run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Use runner-provided Java toolchain
+        working-directory: apps/${{ matrix.app }}
+        run: sed -i '/foojay-resolver-convention/d' android/settings.gradle
       - name: Build debug APK
         working-directory: apps/${{ matrix.app }}/android
         run: ./gradlew --no-daemon assembleDebug
