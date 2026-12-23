@@ -37,7 +37,13 @@ apps/
   guardian/   # painel do responsável (Expo / React Native)
   device/     # aplicativo do aparelho acompanhado
 docs/         # arquitetura e roteiro técnico
+projects/
+  ssh-openbridge/ # relay autenticado e agente de túnel SSH para Termux
 ```
+
+## Projeto adicional em desenvolvimento
+
+- **SSH OpenBridge** — projeto separado em `projects/ssh-openbridge`, com relay WebSocket autenticado, agente para Termux, cliente CLI e painel web. Consulte o README do projeto para configuração e limitações do MVP.
 
 ## Executar
 

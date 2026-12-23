@@ -1,0 +1,28 @@
+name: SSH OpenBridge checks
+
+on:
+  push:
+    paths:
+      - "projects/ssh-openbridge/**"
+      - ".github/workflows/ssh-openbridge.yml"
+  pull_request:
+    paths:
+      - "projects/ssh-openbridge/**"
+      - ".github/workflows/ssh-openbridge.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/ssh-openbridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run check
+      - run: npm test

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SSH OpenBridge · Apollo Ink</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/config.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="mark">AI</div>
+      <div><p class="eyebrow">APOLLO INK / PROJECTS</p><h1>SSH OpenBridge</h1></div>
+      <span id="status" class="status">Desconectado</span>
+    </header>
+
+    <section id="auth-panel" class="panel">
+      <h2>Acesse sua conta</h2>
+      <p>Entre ou crie uma conta para administrar seus dispositivos.</p>
+      <form id="auth-form">
+        <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+        <label>Senha<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+        <div class="actions">
+          <button type="submit">Entrar</button>
+          <button id="signup" class="secondary" type="button">Criar conta</button>
+        </div>
+      </form>
+      <p id="auth-message" class="message" aria-live="polite"></p>
+    </section>
+
+    <section id="app-panel" class="hidden">
+      <div class="section-head"><div><p class="eyebrow">DISPOSITIVOS</p><h2>Seus túneis</h2></div><button id="logout" class="secondary">Sair</button></div>
+      <form id="device-form" class="panel form-row">
+        <label>Nome do dispositivo<input id="device-name" maxlength="60" placeholder="Meu Galaxy S23+" required></label>
+        <button type="submit">Gerar comando de vinculação</button>
+      </form>
+      <div id="pairing-panel" class="panel hidden">
+        <div class="section-head"><h3>Comando de vinculação</h3><span class="pill">Uso único</span></div>
+        <p>Copie e execute este comando no Termux do aparelho que deseja adicionar. O código vence em cinco minutos.</p>
+        <pre id="pair-command"></pre>
+        <p id="pair-expiry" class="message" aria-live="polite"></p>
+        <button id="copy-command">Copiar comando</button>
+      </div>
+      <div class="section-head"><h3>Dispositivos vinculados</h3><button id="refresh-devices" class="secondary">Atualizar</button></div>
+      <div id="devices" class="device-list"></div>
+      <p class="footnote">O comando é individual, de uso único e temporário. O instalador público não contém dados de nenhuma conta. Após a vinculação, cada aparelho recebe sua própria credencial, que pode ser revogada aqui.</p>
+      <p id="app-message" class="message" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
