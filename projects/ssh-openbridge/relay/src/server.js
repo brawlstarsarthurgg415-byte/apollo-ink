@@ -17,8 +17,9 @@ const MAX_DEVICES_PER_USER = Number(process.env.MAX_DEVICES_PER_USER || 10);
 const MAX_STREAMS_PER_DEVICE = Number(process.env.MAX_STREAMS_PER_DEVICE || 4);
 const HEARTBEAT_MS = 25_000;
 
-if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || !SUPABASE_SECRET_KEY) {
-  throw new Error("Missing SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY or SUPABASE_SECRET_KEY");
+const DATABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET_KEY);
+if (!DATABASE_CONFIGURED) {
+  console.warn("SSH OpenBridge relay started in setup mode; configure the Supabase secret key before using device APIs.");
 }
 
 const agents = new Map();
@@ -66,7 +67,7 @@ function bearer(req) {
 }
 
 async function userFromToken(token) {
-  if (!token) return null;
+  if (!DATABASE_CONFIGURED || !token) return null;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -80,6 +81,11 @@ async function userFromToken(token) {
 }
 
 async function dbRequest(path, method = "GET", body) {
+  if (!DATABASE_CONFIGURED) {
+    const error = new Error("Supabase server credentials are not configured");
+    error.status = 503;
+    throw error;
+  }
   const headers = {
     apikey: SUPABASE_SECRET_KEY,
     accept: "application/json"
@@ -190,7 +196,11 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === "GET" && url.pathname === "/healthz") {
-      return json(res, 200, { ok: true, service: "ssh-openbridge-relay" });
+      return json(res, 200, {
+        ok: true,
+        service: "ssh-openbridge-relay",
+        setupComplete: DATABASE_CONFIGURED
+      });
     }
 
     if (url.pathname === "/v1/devices") {
@@ -273,6 +283,13 @@ const server = http.createServer(async (req, res) => {
 server.on("upgrade", async (req, socket, head) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
+    const origin = req.headers.origin;
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return rejectUpgrade(socket, 403, "origin_not_allowed");
+    }
+    if (!DATABASE_CONFIGURED) {
+      return rejectUpgrade(socket, 503, "relay_not_configured");
+    }
     const agentMatch = /^\/v1\/agent\/([0-9a-f-]{36})$/.exec(url.pathname);
     const tunnelMatch = /^\/v1\/tunnel\/([0-9a-f-]{36})\/([a-z0-9_-]{1,32})$/.exec(url.pathname);
 
