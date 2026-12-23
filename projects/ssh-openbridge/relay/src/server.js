@@ -204,6 +204,15 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (req.method === "POST" && url.pathname === "/v1/pairings") {
+      const token = bearer(req);
+      const user = await userFromToken(token);
+      if (!user) return json(res, 401, { error: "unauthorized" });
+      const body = await readBody(req);
+      const result = await controlRequest("/pairings", "POST", token, body);
+      return json(res, 201, result);
+    }
+
     if (url.pathname === "/v1/devices") {
       const token = bearer(req);
       const user = await userFromToken(token);
