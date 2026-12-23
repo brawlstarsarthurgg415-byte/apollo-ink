@@ -135,7 +135,6 @@ const tcp = net.createServer((client) => {
   item.timer = setTimeout(() => {
     if (!item.ready) dropStream(id);
   }, 10000);
-  control(agent, "open", id);
   // The agent's target name is fixed by this gateway's deployment configuration.
   agent.send(JSON.stringify({ type: "open", streamId: id, target: TARGET }));
 });
