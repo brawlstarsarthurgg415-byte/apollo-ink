@@ -13,7 +13,6 @@ const ALLOWED_ORIGINS = new Set(
     .map((value) => value.trim())
     .filter(Boolean)
 );
-const MAX_DEVICES_PER_USER = Number(process.env.MAX_DEVICES_PER_USER || 10);
 const MAX_STREAMS_PER_DEVICE = Number(process.env.MAX_STREAMS_PER_DEVICE || 4);
 const HEARTBEAT_MS = 25_000;
 
@@ -254,11 +253,9 @@ server.on("upgrade", async (req, socket, head) => {
         closeDeviceStreams(deviceId, 4001, "agent reconnected");
         agents.set(deviceId, ws);
         agentStreams.set(deviceId, new Map());
-        updateLastSeen(deviceId);
         ws.isAlive = true;
         ws.on("pong", () => {
           ws.isAlive = true;
-          updateLastSeen(deviceId);
         });
         ws.on("message", (data, isBinary) => {
           if (isBinary) {
@@ -312,9 +309,6 @@ server.on("upgrade", async (req, socket, head) => {
         return rejectUpgrade(socket, 403, "Device or target not allowed");
       }
       const agent = agents.get(deviceId);
-      if (!row || !Array.isArray(row.allowed_targets) || !row.allowed_targets.includes(target)) {
-        return rejectUpgrade(socket, 403, "Device or target not allowed");
-      }
       if (!agent || agent.readyState !== WebSocket.OPEN) {
         return rejectUpgrade(socket, 503, "Device is offline");
       }
