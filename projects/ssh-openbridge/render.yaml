@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: apollo-ink-ssh-openbridge-relay
+    runtime: node
+    plan: free
+    rootDir: projects/ssh-openbridge
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DASHBOARD_ORIGINS
+        sync: false
+      - key: MAX_DEVICES_PER_USER
+        value: "10"
+      - key: MAX_STREAMS_PER_DEVICE
+        value: "4"

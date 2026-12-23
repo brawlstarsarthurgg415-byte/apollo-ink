@@ -1,0 +1,19 @@
+{
+  "name": "@apollo-ink/ssh-openbridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node relay/src/server.js",
+    "agent": "node agent/src/agent.js",
+    "cli": "node cli/src/cli.js",
+    "check": "node --check relay/src/server.js && node --check agent/src/agent.js && node --check cli/src/cli.js"
+  },
+  "dependencies": {
+    "pg": "8.16.3",
+    "ws": "8.18.3"
+  }
+}

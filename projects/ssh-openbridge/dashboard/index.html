@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SSH OpenBridge · Apollo Ink</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/config.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="mark">AI</div>
+      <div><p class="eyebrow">APOLLO INK / PROJECTS</p><h1>SSH OpenBridge</h1></div>
+      <span id="status" class="status">Desconectado</span>
+    </header>
+
+    <section id="auth-panel" class="panel">
+      <h2>Acesse sua conta</h2>
+      <p>Entre ou crie uma conta para administrar seus dispositivos.</p>
+      <form id="auth-form">
+        <label>E-mail<input id="email" type="email" autocomplete="email" required></label>
+        <label>Senha<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+        <div class="actions">
+          <button type="submit">Entrar</button>
+          <button id="signup" class="secondary" type="button">Criar conta</button>
+        </div>
+      </form>
+      <p id="auth-message" class="message" aria-live="polite"></p>
+    </section>
+
+    <section id="app-panel" class="hidden">
+      <div class="section-head"><div><p class="eyebrow">DISPOSITIVOS</p><h2>Seus túneis</h2></div><button id="logout" class="secondary">Sair</button></div>
+      <form id="device-form" class="panel form-row">
+        <label>Nome do dispositivo<input id="device-name" maxlength="60" placeholder="Meu Galaxy S23+" required></label>
+        <button type="submit">Adicionar dispositivo</button>
+      </form>
+      <div id="one-time" class="panel hidden">
+        <div class="section-head"><h3>Configuração do agente</h3><span class="pill">Exibida uma vez</span></div>
+        <p>Copie o arquivo abaixo para o Termux. O token não será mostrado novamente.</p>
+        <pre id="agent-config"></pre>
+        <button id="copy-config">Copiar configuração</button>
+      </div>
+      <div id="devices" class="device-list"></div>
+      <p class="footnote">O painel administra os dispositivos; o túnel SSH é aberto pelo cliente OpenBridge. Nunca compartilhe seu token de agente.</p>
+      <p id="app-message" class="message" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
