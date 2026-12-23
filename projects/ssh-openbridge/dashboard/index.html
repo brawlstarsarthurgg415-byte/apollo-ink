@@ -35,16 +35,18 @@
       <div class="section-head"><div><p class="eyebrow">DISPOSITIVOS</p><h2>Seus túneis</h2></div><button id="logout" class="secondary">Sair</button></div>
       <form id="device-form" class="panel form-row">
         <label>Nome do dispositivo<input id="device-name" maxlength="60" placeholder="Meu Galaxy S23+" required></label>
-        <button type="submit">Adicionar dispositivo</button>
+        <button type="submit">Gerar comando de vinculação</button>
       </form>
-      <div id="one-time" class="panel hidden">
-        <div class="section-head"><h3>Configuração do agente</h3><span class="pill">Exibida uma vez</span></div>
-        <p>Copie o arquivo abaixo para o Termux. O token não será mostrado novamente.</p>
-        <pre id="agent-config"></pre>
-        <button id="copy-config">Copiar configuração</button>
+      <div id="pairing-panel" class="panel hidden">
+        <div class="section-head"><h3>Comando de vinculação</h3><span class="pill">Uso único</span></div>
+        <p>Copie e execute este comando no Termux do aparelho que deseja adicionar. O código vence em cinco minutos.</p>
+        <pre id="pair-command"></pre>
+        <p id="pair-expiry" class="message" aria-live="polite"></p>
+        <button id="copy-command">Copiar comando</button>
       </div>
+      <div class="section-head"><h3>Dispositivos vinculados</h3><button id="refresh-devices" class="secondary">Atualizar</button></div>
       <div id="devices" class="device-list"></div>
-      <p class="footnote">O painel administra os dispositivos; o túnel SSH é aberto pelo cliente OpenBridge. Nunca compartilhe seu token de agente.</p>
+      <p class="footnote">O comando é individual, de uso único e temporário. O instalador público não contém dados de nenhuma conta. Após a vinculação, cada aparelho recebe sua própria credencial, que pode ser revogada aqui.</p>
       <p id="app-message" class="message" aria-live="polite"></p>
     </section>
   </main>
