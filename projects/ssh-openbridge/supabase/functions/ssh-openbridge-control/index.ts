@@ -15,8 +15,16 @@ function reply(body: unknown, status = 200) {
 }
 
 function routePath(req: Request) {
-  const pathname = new URL(req.url).pathname;
-  return pathname.replace(/^\/functions\/v1\/ssh-openbridge-control/, "") || "/";
+  const segments = new URL(req.url).pathname.split("/").filter(Boolean);
+  const functionIndex = segments.indexOf("ssh-openbridge-control");
+  if (functionIndex >= 0) {
+    return "/" + segments.slice(functionIndex + 1).join("/") || "/";
+  }
+  // Some runtimes expose only the path relative to the function entrypoint.
+  if (segments[0] === "devices" || segments[0] === "authorize-tunnel") {
+    return "/" + segments.join("/");
+  }
+  return "/";
 }
 
 export default {
