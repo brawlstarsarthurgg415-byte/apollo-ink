@@ -9,9 +9,28 @@ CONFIG_FILE="$CONFIG_DIR/agent.json"
 LOG_FILE="$APP_DIR/agent.log"
 PID_FILE="$APP_DIR/agent.pid"
 RELAY_URL="https://apollo-ink-ssh-openbridge-relay.onrender.com"
+PAIR_CODE=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --pair-code)
+      [ "$#" -ge 2 ] || { echo "Código de pareamento ausente."; exit 2; }
+      PAIR_CODE="$2"
+      shift 2
+      ;;
+    *)
+      echo "Parâmetro desconhecido: $1"
+      exit 2
+      ;;
+  esac
+done
 
 if ! command -v pkg >/dev/null 2>&1; then
   echo "Este instalador deve ser executado no Termux."
+  exit 1
+fi
+if [[ ! "$PAIR_CODE" =~ ^[a-fA-F0-9]{64}$ ]]; then
+  echo "Código de pareamento ausente ou inválido. Gere um novo comando no painel Apollo Ink."
   exit 1
 fi
 
@@ -32,42 +51,51 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 mkdir -p "$APP_DIR" "$CONFIG_DIR"
 chmod 700 "$APP_DIR" "$CONFIG_DIR"
 
-echo "Baixando o agente oficial da Apollo Ink..."
+echo "Baixando o agente público da Apollo Ink..."
 curl -fsSL --retry 2 "$BASE_URL/agent/src/agent.js" -o "$APP_DIR/agent.js"
 cd "$APP_DIR"
 npm install --no-save --omit=dev ws@8.23.4
 
-read -r -p "ID do dispositivo cadastrado na sua conta: " DEVICE_ID
-if [[ ! "$DEVICE_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
-  echo "ID de dispositivo inválido."
-  exit 1
-fi
-read -r -s -p "Token do agente (entrada oculta): " AGENT_TOKEN
-printf '\n'
-AGENT_TOKEN="$(printf '%s' "$AGENT_TOKEN" | tr -d '\r\n[:space:]' | tr 'A-F' 'a-f')"
-if [[ ! "$AGENT_TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
-  unset AGENT_TOKEN
-  echo "Token inválido: precisa ter 64 caracteres hexadecimais."
-  exit 1
-fi
-
-OPENBRIDGE_DEVICE_ID="$DEVICE_ID" OPENBRIDGE_AGENT_TOKEN="$AGENT_TOKEN" OPENBRIDGE_RELAY_URL="$RELAY_URL" node --input-type=module <<'NODE'
+echo "Vinculando este Termux à conta que gerou o comando..."
+OPENBRIDGE_PAIR_CODE="$PAIR_CODE" OPENBRIDGE_RELAY_URL="$RELAY_URL" node --input-type=module <<'NODE'
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+const pairingCode = process.env.OPENBRIDGE_PAIR_CODE;
+const relayUrl = process.env.OPENBRIDGE_RELAY_URL;
+const deviceName = "Android Termux";
+
+const response = await fetch(new URL("/v1/pair", relayUrl), {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ pairing_code: pairingCode, device_name: deviceName }),
+  signal: AbortSignal.timeout(15000)
+});
+const result = await response.json().catch(() => ({}));
+if (!response.ok || !result.device?.id || !/^[a-f0-9]{64}$/.test(result.agent_token || "")) {
+  const reason = result.error === "pairing_invalid_or_expired"
+    ? "Código expirado ou já utilizado. Gere um novo comando no painel."
+    : result.error || `HTTP ${response.status}`;
+  throw new Error(`Não foi possível vincular o dispositivo: ${reason}`);
+}
+
 const directory = path.join(os.homedir(), ".config", "ssh-openbridge");
 const file = path.join(directory, "agent.json");
 const config = {
-  relayUrl: process.env.OPENBRIDGE_RELAY_URL,
-  deviceId: process.env.OPENBRIDGE_DEVICE_ID,
-  agentToken: process.env.OPENBRIDGE_AGENT_TOKEN,
+  relayUrl,
+  deviceId: result.device.id,
+  agentToken: result.agent_token,
   targets: { ssh: { host: "127.0.0.1", port: 8022 } }
 };
 fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
 fs.chmodSync(file, 0o600);
+console.log(`Dispositivo vinculado: ${result.device.name}`);
+console.log(`ID: ${result.device.id}`);
+console.log("Credencial individual salva com permissão 600.");
 NODE
-unset AGENT_TOKEN OPENBRIDGE_AGENT_TOKEN
+unset PAIR_CODE OPENBRIDGE_PAIR_CODE
 
 node --check "$APP_DIR/agent.js"
 nohup node "$APP_DIR/agent.js" >> "$LOG_FILE" 2>&1 < /dev/null &
@@ -82,8 +110,7 @@ if ! kill -0 "$AGENT_PID" 2>/dev/null; then
   exit 1
 fi
 
-echo "Agente SSH OpenBridge iniciado em segundo plano."
+echo "Apollo Ink SSH OpenBridge instalado, vinculado e iniciado."
 echo "PID: $AGENT_PID"
 echo "Log: $LOG_FILE"
-echo "Configuração protegida: $CONFIG_FILE"
 echo "O servidor SSH local precisa estar ativo em 127.0.0.1:8022."
