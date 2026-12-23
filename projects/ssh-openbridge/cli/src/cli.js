@@ -100,7 +100,7 @@ async function forward(args) {
     const remote = new WebSocket(relay, {
       headers: { authorization: `Bearer ${session.access_token}` },
       handshakeTimeout: 10_000,
-      maxPayload: 64 * 1024
+      maxPayload: 128 * 1024
     });
     let ready = false;
     let pending = [];
@@ -147,6 +147,10 @@ async function forward(args) {
     localSocket.on("close", () => remote.close());
   });
 
+  localServer.on("error", (error) => {
+    console.error(`Could not listen on 127.0.0.1:${localPort}: ${error.message}`);
+    process.exitCode = 1;
+  });
   localServer.listen(localPort, "127.0.0.1", () => {
     console.log(`Tunnel listening on 127.0.0.1:${localPort}. Connect with your SSH client.`);
     console.log(`Example: ssh -p ${localPort} TERMUX_USER@127.0.0.1`);

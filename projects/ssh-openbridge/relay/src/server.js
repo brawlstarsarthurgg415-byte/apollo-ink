@@ -22,8 +22,8 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
 
 const agents = new Map();
 const agentStreams = new Map();
-const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-const tunnelWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+const tunnelWss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 
 function json(res, status, body) {
   res.writeHead(status, {
@@ -276,6 +276,7 @@ server.on("upgrade", async (req, socket, head) => {
         if (previous && previous.readyState === WebSocket.OPEN) {
           try { previous.close(4001, "replaced by reconnect"); } catch {}
         }
+        closeDeviceStreams(deviceId, 4001, "agent reconnected");
         agents.set(deviceId, ws);
         agentStreams.set(deviceId, new Map());
         updateLastSeen(deviceId);
@@ -297,9 +298,19 @@ server.on("upgrade", async (req, socket, head) => {
           const streamId = Number(message.streamId);
           const client = agentStreams.get(deviceId)?.get(streamId);
           if (!client || client.readyState !== WebSocket.OPEN) return;
-          if (message.type === "ready") client.send(JSON.stringify({ type: "ready" }));
-          if (message.type === "error") client.send(JSON.stringify({ type: "error", message: "local_target_unavailable" }));
+          if (message.type === "ready") {
+            client._openbridgeOpened = true;
+            clearTimeout(client._openbridgeTimeout);
+            client.send(JSON.stringify({ type: "ready" }));
+          }
+          if (message.type === "error") {
+            clearTimeout(client._openbridgeTimeout);
+            client.send(JSON.stringify({ type: "error", message: "local_target_unavailable" }));
+            client.close(1011, "local target unavailable");
+            agentStreams.get(deviceId)?.delete(streamId);
+          }
           if (message.type === "close") {
+            clearTimeout(client._openbridgeTimeout);
             client.send(JSON.stringify({ type: "close" }));
             client.close(1000, "target closed");
             agentStreams.get(deviceId)?.delete(streamId);
@@ -339,13 +350,12 @@ server.on("upgrade", async (req, socket, head) => {
         let streamId;
         do { streamId = crypto.randomBytes(4).readUInt32BE(0); } while (!streamId || streams.has(streamId));
         streams.set(streamId, client);
-        let opened = false;
-
         client.on("message", (data, isBinary) => {
-          if (!isBinary || !opened || agent.readyState !== WebSocket.OPEN) return;
+          if (!isBinary || !client._openbridgeOpened || agent.readyState !== WebSocket.OPEN) return;
           agent.send(frame(streamId, Buffer.from(data)), { binary: true });
         });
         client.on("close", () => {
+          clearTimeout(client._openbridgeTimeout);
           streams.delete(streamId);
           if (agent.readyState === WebSocket.OPEN) {
             agent.send(JSON.stringify({ type: "close", streamId }));
@@ -354,23 +364,13 @@ server.on("upgrade", async (req, socket, head) => {
         client.on("error", () => {});
 
         agent.send(JSON.stringify({ type: "open", streamId, target }));
-        const timeout = setTimeout(() => {
-          if (!opened && client.readyState === WebSocket.OPEN) {
+        client._openbridgeTimeout = setTimeout(() => {
+          if (!client._openbridgeOpened && client.readyState === WebSocket.OPEN) {
             client.send(JSON.stringify({ type: "error", message: "target_open_timeout" }));
             client.close(1011, "target open timeout");
             streams.delete(streamId);
           }
         }, 8_000);
-        client.on("message", (data, isBinary) => {
-          if (isBinary) return;
-          let message;
-          try { message = JSON.parse(data.toString()); } catch { return; }
-          if (message.type === "ready") {
-            opened = true;
-            clearTimeout(timeout);
-          }
-          if (message.type === "close") clearTimeout(timeout);
-        });
       });
       return;
     }

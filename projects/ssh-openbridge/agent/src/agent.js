@@ -67,10 +67,14 @@ function openLocalTarget(streamId, targetName) {
   tcp.on("connect", () => control("ready", streamId));
   tcp.on("data", (chunk) => {
     if (socket?.readyState !== WebSocket.OPEN) return;
-    const frame = Buffer.allocUnsafe(4 + chunk.length);
-    frame.writeUInt32BE(streamId, 0);
-    chunk.copy(frame, 4);
-    socket.send(frame, { binary: true });
+    const maxChunk = 60 * 1024;
+    for (let offset = 0; offset < chunk.length; offset += maxChunk) {
+      const part = chunk.subarray(offset, offset + maxChunk);
+      const frame = Buffer.allocUnsafe(4 + part.length);
+      frame.writeUInt32BE(streamId, 0);
+      part.copy(frame, 4);
+      socket.send(frame, { binary: true });
+    }
   });
   tcp.on("error", () => {
     control("error", streamId);
@@ -90,7 +94,7 @@ function connect() {
   const ws = new WebSocket(relay, {
     headers: { authorization: `Bearer ${config.agentToken}` },
     handshakeTimeout: 10_000,
-    maxPayload: 64 * 1024
+    maxPayload: 128 * 1024
   });
   socket = ws;
 
