@@ -228,7 +228,13 @@ const server = http.createServer(async (req, res) => {
         const created = rows[0];
         if (!created?.id) return json(res, 503, { error: "device_creation_failed" });
         return json(res, 201, {
-          device: { ...created, online: false },
+          device: {
+            id: created.id,
+            name: created.name,
+            created_at: created.created_at,
+            allowed_targets: created.allowed_targets,
+            online: false
+          },
           agent_token: agentToken
         });
       }
@@ -251,6 +257,7 @@ const server = http.createServer(async (req, res) => {
         try { agent.close(4003, "device revoked"); } catch {}
       }
       closeDeviceStreams(deviceId, 4003, "device revoked");
+      agentStreams.delete(deviceId);
       return json(res, 200, { revoked: true });
     }
 
