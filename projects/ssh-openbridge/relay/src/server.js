@@ -5,8 +5,8 @@ import { WebSocketServer, WebSocket } from "ws";
 const PORT = Number(process.env.PORT || 10000);
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const LEGACY_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const CONTROL_FUNCTION_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ssh-openbridge-control` : "";
+const AGENT_AUTH_FUNCTION_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ssh-openbridge-agent-auth` : "";
 const ALLOWED_ORIGINS = new Set(
   (process.env.DASHBOARD_ORIGINS || "")
     .split(",")
@@ -17,9 +17,9 @@ const MAX_DEVICES_PER_USER = Number(process.env.MAX_DEVICES_PER_USER || 10);
 const MAX_STREAMS_PER_DEVICE = Number(process.env.MAX_STREAMS_PER_DEVICE || 4);
 const HEARTBEAT_MS = 25_000;
 
-const DATABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET_KEY);
+const DATABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
 if (!DATABASE_CONFIGURED) {
-  console.warn("SSH OpenBridge relay started in setup mode; configure the Supabase secret key before using device APIs.");
+  console.warn("SSH OpenBridge relay started in setup mode; configure the Supabase URL and publishable key.");
 }
 
 const agents = new Map();
@@ -80,76 +80,53 @@ async function userFromToken(token) {
   return user?.id ? user : null;
 }
 
-async function dbRequest(path, method = "GET", body) {
+async function controlRequest(path, method, userToken, body) {
   if (!DATABASE_CONFIGURED) {
-    const error = new Error("Supabase server credentials are not configured");
+    const error = new Error("Supabase functions are not configured");
     error.status = 503;
     throw error;
   }
-  const headers = {
-    apikey: SUPABASE_SECRET_KEY,
-    accept: "application/json"
-  };
-  // Legacy service_role JWTs need Authorization; modern sb_secret keys do not.
-  if (!process.env.SUPABASE_SECRET_KEY && LEGACY_SERVICE_ROLE_KEY) {
-    headers.authorization = `Bearer ${LEGACY_SERVICE_ROLE_KEY}`;
-  }
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
-    headers.prefer = "return=representation";
-  }
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+  const response = await fetch(`${CONTROL_FUNCTION_URL}${path}`, {
     method,
-    headers,
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      authorization: `Bearer ${userToken}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" })
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(8_000)
+    signal: AbortSignal.timeout(10_000)
   });
+  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const details = await response.text().catch(() => "");
-    const error = new Error(`Database request failed (${response.status})`);
-    error.status = response.status >= 500 ? 503 : 400;
-    error.details = details.slice(0, 300);
+    const error = new Error(payload.error || "Supabase control function failed");
+    error.status = response.status >= 500 ? 503 : response.status;
     throw error;
   }
-  if (response.status === 204) return [];
-  return response.json();
+  return payload;
 }
 
-function hashToken(token) {
-  return crypto.createHash("sha256").update(token, "utf8").digest("hex");
+async function verifyAgentToken(deviceId, suppliedToken) {
+  if (!DATABASE_CONFIGURED || typeof suppliedToken !== "string" || !/^[a-f0-9]{64}$/.test(suppliedToken)) return null;
+  const response = await fetch(AGENT_AUTH_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ device_id: deviceId, agent_token: suppliedToken }),
+    signal: AbortSignal.timeout(8_000)
+  });
+  if (!response.ok) return null;
+  const result = await response.json().catch(() => null);
+  return result?.valid === true ? result : null;
 }
 
-function safeHashEqual(expectedHex, suppliedHex) {
-  if (typeof expectedHex !== "string" || typeof suppliedHex !== "string") return false;
-  const a = Buffer.from(expectedHex, "hex");
-  const b = Buffer.from(suppliedHex, "hex");
-  return a.length === 32 && b.length === 32 && crypto.timingSafeEqual(a, b);
-}
-
-async function deviceById(id) {
-  const rows = await dbRequest(
-    `ssh_openbridge_devices?id=eq.${encodeURIComponent(id)}&revoked_at=is.null&select=id,owner_id,name,agent_token_hash,allowed_targets,last_seen_at,created_at`
-  );
-  return rows[0] || null;
-}
-
-async function ownedDevice(id, ownerId) {
-  const rows = await dbRequest(
-    `ssh_openbridge_devices?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(ownerId)}&revoked_at=is.null&select=id,owner_id,name,allowed_targets,last_seen_at,created_at`
-  );
-  return rows[0] || null;
-}
-
-async function updateLastSeen(deviceId) {
-  try {
-    await dbRequest(
-      `ssh_openbridge_devices?id=eq.${encodeURIComponent(deviceId)}&revoked_at=is.null`,
-      "PATCH",
-      { last_seen_at: new Date().toISOString() }
-    );
-  } catch (error) {
-    console.error("heartbeat persistence failed:", error.message);
-  }
+async function authorizeTunnel(deviceId, target, userToken) {
+  const result = await controlRequest("/authorize-tunnel", "POST", userToken, {
+    device_id: deviceId,
+    target
+  });
+  return result?.authorized === true;
 }
 
 function closeDeviceStreams(deviceId, code = 4001, reason = "device disconnected") {
@@ -204,13 +181,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/v1/devices") {
-      const user = await userFromToken(bearer(req));
+      const token = bearer(req);
+      const user = await userFromToken(token);
       if (!user) return json(res, 401, { error: "unauthorized" });
 
       if (req.method === "GET") {
-        const rows = await dbRequest(
-          `ssh_openbridge_devices?owner_id=eq.${encodeURIComponent(user.id)}&revoked_at=is.null&select=id,name,created_at,last_seen_at,allowed_targets&order=created_at.desc`
-        );
+        const rows = await controlRequest("/devices", "GET", token);
         return json(res, 200, rows.map((row) => ({
           ...row,
           online: agents.has(row.id)
@@ -218,49 +194,19 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (req.method === "POST") {
-        const existing = await dbRequest(
-          `ssh_openbridge_devices?owner_id=eq.${encodeURIComponent(user.id)}&revoked_at=is.null&select=id`
-        );
-        if (existing.length >= MAX_DEVICES_PER_USER) {
-          return json(res, 429, { error: "device_limit_reached" });
-        }
         const body = await readBody(req);
-        const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
-        if (!name) return json(res, 400, { error: "name_required" });
-
-        const agentToken = crypto.randomBytes(32).toString("base64url");
-        const rows = await dbRequest("ssh_openbridge_devices?select=id,name,created_at,allowed_targets", "POST", {
-          owner_id: user.id,
-          name,
-          agent_token_hash: hashToken(agentToken),
-          allowed_targets: ["ssh"]
-        });
-        const created = rows[0];
-        if (!created?.id) return json(res, 503, { error: "device_creation_failed" });
-        return json(res, 201, {
-          device: {
-            id: created.id,
-            name: created.name,
-            created_at: created.created_at,
-            allowed_targets: created.allowed_targets,
-            online: false
-          },
-          agent_token: agentToken
-        });
+        const result = await controlRequest("/devices", "POST", token, body);
+        return json(res, 201, result);
       }
     }
 
     const revokeMatch = /^\/v1\/devices\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (req.method === "DELETE" && revokeMatch) {
-      const user = await userFromToken(bearer(req));
+      const token = bearer(req);
+      const user = await userFromToken(token);
       if (!user) return json(res, 401, { error: "unauthorized" });
       const deviceId = revokeMatch[1];
-      const rows = await dbRequest(
-        `ssh_openbridge_devices?id=eq.${encodeURIComponent(deviceId)}&owner_id=eq.${encodeURIComponent(user.id)}&revoked_at=is.null`,
-        "PATCH",
-        { revoked_at: new Date().toISOString(), agent_token_hash: null }
-      );
-      if (!rows.length) return json(res, 404, { error: "device_not_found" });
+      const result = await controlRequest(`/devices/${deviceId}`, "DELETE", token);
       const agent = agents.get(deviceId);
       if (agent) {
         agents.delete(deviceId);
@@ -268,7 +214,7 @@ const server = http.createServer(async (req, res) => {
       }
       closeDeviceStreams(deviceId, 4003, "device revoked");
       agentStreams.delete(deviceId);
-      return json(res, 200, { revoked: true });
+      return json(res, 200, result);
     }
 
     return json(res, 404, { error: "not_found" });
@@ -295,9 +241,9 @@ server.on("upgrade", async (req, socket, head) => {
 
     if (agentMatch) {
       const deviceId = agentMatch[1];
-      const row = await deviceById(deviceId);
       const suppliedToken = parseBearerFromUpgrade(req);
-      if (!row || !safeHashEqual(row.agent_token_hash, suppliedToken ? hashToken(suppliedToken) : "")) {
+      const authorization = await verifyAgentToken(deviceId, suppliedToken);
+      if (!authorization) {
         return rejectUpgrade(socket, 401, "Invalid device token");
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
@@ -361,7 +307,10 @@ server.on("upgrade", async (req, socket, head) => {
       const [, deviceId, target] = tunnelMatch;
       const user = await userFromToken(parseBearerFromUpgrade(req));
       if (!user) return rejectUpgrade(socket, 401, "Authentication required");
-      const row = await ownedDevice(deviceId, user.id);
+      const authorized = await authorizeTunnel(deviceId, target, parseBearerFromUpgrade(req));
+      if (!authorized) {
+        return rejectUpgrade(socket, 403, "Device or target not allowed");
+      }
       const agent = agents.get(deviceId);
       if (!row || !Array.isArray(row.allowed_targets) || !row.allowed_targets.includes(target)) {
         return rejectUpgrade(socket, 403, "Device or target not allowed");
