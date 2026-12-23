@@ -171,6 +171,31 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(204);
       return res.end();
     }
+    if (req.method === "POST" && url.pathname === "/v1/pair") {
+      if (!DATABASE_CONFIGURED) return json(res, 503, { error: "relay_not_configured" });
+      const body = await readBody(req);
+      const pairingCode = typeof body.pairing_code === "string" ? body.pairing_code.toLowerCase() : "";
+      const deviceName = typeof body.device_name === "string" ? body.device_name.trim().slice(0, 60) : "Termux device";
+      if (!/^[a-f0-9]{64}$/.test(pairingCode) || !deviceName) {
+        return json(res, 400, { error: "invalid_pairing_request" });
+      }
+      const pairingResponse = await fetch(AGENT_AUTH_FUNCTION_URL, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          action: "pair",
+          pairing_code: pairingCode,
+          device_name: deviceName
+        }),
+        signal: AbortSignal.timeout(12_000)
+      });
+      const pairingResult = await pairingResponse.json().catch(() => ({}));
+      return json(res, pairingResponse.status, pairingResult);
+    }
+
     if (req.method === "GET" && url.pathname === "/healthz") {
       return json(res, 200, {
         ok: true,
