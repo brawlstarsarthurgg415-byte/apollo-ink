@@ -5,8 +5,9 @@ const statusEl = document.querySelector("#status");
 const authMessage = document.querySelector("#auth-message");
 const appMessage = document.querySelector("#app-message");
 const sessionKey = "ssh-openbridge-session";
+const installScriptUrl = "https://raw.githubusercontent.com/brawlstarsarthurgg415-byte/apollo-ink/feature/ssh-openbridge/projects/ssh-openbridge/scripts/termux-install.sh";
 let session = null;
-let oneTimeConfig = "";
+let pairingCommand = "";
 
 function setMessage(element, text) { element.textContent = text || ""; }
 function getSession() {
@@ -53,24 +54,13 @@ function showAuth() {
   appPanel.classList.add("hidden");
   statusEl.textContent = "Desconectado";
 }
-function showConfig(device, token) {
-  const value = {
-    relayUrl: cfg.relayUrl,
-    deviceId: device.id,
-    agentToken: token,
-    targets: { ssh: { host: "127.0.0.1", port: 8022 } }
-  };
-  oneTimeConfig = JSON.stringify(value, null, 2);
-  document.querySelector("#agent-config").textContent = oneTimeConfig;
-  document.querySelector("#one-time").classList.remove("hidden");
-}
 function renderDevices(devices) {
   const root = document.querySelector("#devices");
   root.replaceChildren();
   if (!devices.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "Nenhum dispositivo cadastrado ainda.";
+    empty.textContent = "Nenhum dispositivo vinculado ainda.";
     root.append(empty);
     return;
   }
@@ -141,20 +131,41 @@ document.querySelector("#device-form").addEventListener("submit", async (event) 
   button.disabled = true;
   try {
     const name = document.querySelector("#device-name").value.trim();
-    const result = await api("/v1/devices", { method: "POST", body: JSON.stringify({ name }) });
-    showConfig(result.device, result.agent_token);
+    const result = await api("/v1/pairings", {
+      method: "POST",
+      body: JSON.stringify({ name })
+    });
+    pairingCommand = `curl -fsSL ${installScriptUrl} | bash -s -- --pair-code '${result.pairing_code}'`;
+    document.querySelector("#pair-command").textContent = pairingCommand;
+    const expiration = new Date(result.expires_at);
+    document.querySelector("#pair-expiry").textContent =
+      `Código de uso único. Expira em ${expiration.toLocaleTimeString()} (horário local).`;
+    document.querySelector("#pairing-panel").classList.remove("hidden");
     document.querySelector("#device-name").value = "";
-    await loadDevices();
-    setMessage(appMessage, "Dispositivo cadastrado. Guarde a configuração antes de fechar esta tela.");
-  } catch (error) { setMessage(appMessage, error.message); }
-  finally { button.disabled = false; }
+    setMessage(appMessage, "Comando criado. Execute-o no Termux do dispositivo que será vinculado.");
+  } catch (error) {
+    const message = error.message === "device_limit_reached"
+      ? "Limite de dispositivos atingido. Revogue um dispositivo antes de criar outro."
+      : error.message;
+    setMessage(appMessage, message);
+  } finally {
+    button.disabled = false;
+  }
 });
-document.querySelector("#copy-config").addEventListener("click", async () => {
-  if (!oneTimeConfig) return;
+document.querySelector("#copy-command").addEventListener("click", async () => {
+  if (!pairingCommand) return;
   try {
-    await navigator.clipboard.writeText(oneTimeConfig);
-    setMessage(appMessage, "Configuração copiada. Trate o token como uma senha.");
-  } catch { setMessage(appMessage, "Não foi possível copiar automaticamente; selecione o texto da configuração."); }
+    await navigator.clipboard.writeText(pairingCommand);
+    setMessage(appMessage, "Comando de pareamento copiado. Ele só pode ser usado uma vez e expira em cinco minutos.");
+  } catch {
+    setMessage(appMessage, "Não foi possível copiar automaticamente. Selecione o comando exibido.");
+  }
+});
+document.querySelector("#refresh-devices").addEventListener("click", async () => {
+  try {
+    await loadDevices();
+    setMessage(appMessage, "Lista atualizada.");
+  } catch (error) { setMessage(appMessage, error.message); }
 });
 (async () => {
   if (!cfg.supabaseUrl || !cfg.supabasePublishableKey || !cfg.relayUrl) {
