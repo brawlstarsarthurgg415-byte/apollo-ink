@@ -10,12 +10,18 @@ LOG_FILE="$APP_DIR/agent.log"
 PID_FILE="$APP_DIR/agent.pid"
 RELAY_URL="https://apollo-ink-ssh-openbridge-relay.onrender.com"
 PAIR_CODE=""
+GATEWAY_URL=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --pair-code)
       [ "$#" -ge 2 ] || { echo "Código de pareamento ausente."; exit 2; }
       PAIR_CODE="$2"
+      shift 2
+      ;;
+    --configure-gateway)
+      [ "$#" -ge 2 ] || { echo "URL do gateway ausente."; exit 2; }
+      GATEWAY_URL="$2"
       shift 2
       ;;
     *)
@@ -29,6 +35,44 @@ if ! command -v pkg >/dev/null 2>&1; then
   echo "Este instalador deve ser executado no Termux."
   exit 1
 fi
+if [ -n "$GATEWAY_URL" ]; then
+  [[ "$GATEWAY_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "URL HTTPS do gateway inválida."; exit 1; }
+  [ -f "$CONFIG_FILE" ] || { echo "Credencial existente não encontrada; não será feito novo pareamento."; exit 1; }
+  pkg install -y nodejs-lts openssh curl
+  mkdir -p "$APP_DIR" "$CONFIG_DIR"
+  chmod 700 "$APP_DIR" "$CONFIG_DIR"
+  echo "Atualizando agente e habilitando o gateway TCP público..."
+  curl -fsSL --retry 2 "$BASE_URL/agent/src/agent.js" -o "$APP_DIR/agent.js"
+  cd "$APP_DIR"
+  npm install --no-save --omit=dev ws@8.23.4
+  GATEWAY_URL="$GATEWAY_URL" node --input-type=module <<'NODE'
+import fs from "node:fs";
+const file = process.env.HOME + "/.config/ssh-openbridge/agent.json";
+const config = JSON.parse(fs.readFileSync(file, "utf8"));
+config.tcpGatewayUrl = process.env.GATEWAY_URL;
+fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
+fs.chmodSync(file, 0o600);
+console.log("Gateway configurado sem novo pareamento.");
+NODE
+  if [ -f "$PID_FILE" ]; then
+    OLD_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+      kill "$OLD_PID" 2>/dev/null || true
+      sleep 1
+    fi
+  fi
+  node --check "$APP_DIR/agent.js"
+  nohup node "$APP_DIR/agent.js" >> "$LOG_FILE" 2>&1 < /dev/null &
+  AGENT_PID="$!"
+  printf '%s\n' "$AGENT_PID" > "$PID_FILE"
+  chmod 600 "$PID_FILE"
+  sleep 2
+  kill -0 "$AGENT_PID" 2>/dev/null || { echo "O agente não iniciou:"; tail -n 30 "$LOG_FILE" || true; exit 1; }
+  echo "Gateway público configurado. Agente reiniciado (PID $AGENT_PID)."
+  echo "Log: $LOG_FILE"
+  exit 0
+fi
+
 if [[ ! "$PAIR_CODE" =~ ^[a-fA-F0-9]{64}$ ]]; then
   echo "Código de pareamento ausente ou inválido. Gere um novo comando no painel Apollo Ink."
   exit 1
