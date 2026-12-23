@@ -216,7 +216,7 @@ test("relay authenticates a device and carries TCP through the local agent", { t
   const httpBase = "http://127.0.0.1:" + relayPort;
   const health = await fetch(httpBase + "/healthz");
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { ok: true, service: "ssh-openbridge-relay" });
+  assert.deepEqual(await health.json(), { ok: true, service: "ssh-openbridge-relay", setupComplete: true });
 
   const createdResponse = await fetch(httpBase + "/v1/devices", {
     method: "POST",
