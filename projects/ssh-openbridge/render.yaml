@@ -14,11 +14,7 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
-      - key: SUPABASE_SECRET_KEY
-        sync: false
       - key: DASHBOARD_ORIGINS
         sync: false
-      - key: MAX_DEVICES_PER_USER
-        value: "10"
       - key: MAX_STREAMS_PER_DEVICE
         value: "4"
