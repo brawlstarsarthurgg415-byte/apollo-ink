@@ -10,7 +10,7 @@
     "start": "node relay/src/server.js",
     "agent": "node agent/src/agent.js",
     "cli": "node cli/src/cli.js",
-    "check": "node --check relay/src/server.js && node --check agent/src/agent.js && node --check cli/src/cli.js && node --check dashboard/app.js && node --check dashboard/build.mjs && node --check relay/test/relay.test.js && bash -n scripts/termux-install.sh",
+    "check": "node --check gateway/src/server.js && node --check relay/src/server.js && node --check agent/src/agent.js && node --check cli/src/cli.js && node --check dashboard/app.js && node --check dashboard/build.mjs && node --check relay/test/relay.test.js && bash -n scripts/termux-install.sh",
     "test": "node --test"
   },
   "dependencies": {
