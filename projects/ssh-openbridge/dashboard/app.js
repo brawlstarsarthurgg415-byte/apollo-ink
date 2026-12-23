@@ -108,7 +108,9 @@ async function loadDevices() {
 async function loginOrSignup(kind) {
   const email = document.querySelector("#email").value.trim();
   const password = document.querySelector("#password").value;
-  const route = kind === "signup" ? "signup" : "token?grant_type=password";
+  const route = kind === "signup"
+    ? `signup?redirect_to=${encodeURIComponent(window.location.origin)}`
+    : "token?grant_type=password";
   const data = await supabaseAuth(route, { email, password });
   if (!data.access_token) {
     setMessage(authMessage, "Conta criada. Confira o e-mail para confirmar e depois entre.");
