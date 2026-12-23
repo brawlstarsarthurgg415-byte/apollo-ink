@@ -1,130 +1,106 @@
 # SSH OpenBridge — Apollo Ink
 
-SSH OpenBridge conecta um aparelho Android com Termux a um relay na nuvem usando uma conexão **de saída** autenticada. O tráfego SSH é encaminhado por WebSocket com TLS, sem abrir uma porta de entrada no telefone.
+SSH OpenBridge conecta o Termux a um relay remoto usando uma conexão de saída autenticada. O tráfego TCP é encaminhado por WebSocket com TLS, sem abrir uma porta de entrada no telefone.
 
-> Estado: MVP inicial em desenvolvimento. O repositório contém o relay, agente Termux, cliente local, painel e esquema Supabase. Ainda é necessário configurar as contas/projetos externos e testar o fluxo em dois aparelhos antes de considerar o serviço pronto para uso.
+> Estado: infraestrutura inicial publicada; integração das funções Supabase e testes de ponta a ponta em andamento. Ainda não considere a conexão Termux pronta até o teste real com o agente no aparelho.
 
 ## Arquitetura
 
-- **Vercel:** hospeda o painel web estático.
-- **Render Web Service:** recebe conexões WebSocket TLS do agente e do cliente. É um Web Service, não Background Worker, pois precisa aceitar conexões WebSocket de entrada.
-- **Supabase Auth:** autentica as contas.
-- **Supabase Database:** guarda cadastro dos dispositivos, hash do token do agente e último heartbeat.
-- **Termux:** executa o agente, que só pode conectar a alvos locais explicitamente configurados em `127.0.0.1` ou `::1`.
-- **Cliente OpenBridge:** abre um listener apenas em `127.0.0.1` no computador/aparelho cliente. O SSH normal conecta a esse listener.
+- **Vercel:** painel web estático.
+- **Render Web Service:** relay HTTP/WebSocket persistente.
+- **Supabase Auth:** autentica os usuários.
+- **Supabase Edge Functions:** cadastra, lista e revoga dispositivos; valida os tokens de agente; faz verificações de propriedade e autorização de túnel.
+- **Supabase Database:** guarda o cadastro, hash SHA-256 do token do agente, destinos permitidos e último contato.
+- **Termux:** executa o agente de saída e só conecta a destinos locais definidos no próprio aparelho.
+- **Cliente OpenBridge:** abre um listener TCP apenas em `127.0.0.1`; o cliente SSH normal usa esse listener.
 
-O relay não recebe nem armazena a chave privada SSH do usuário. A autenticação SSH continua sendo feita pelo próprio OpenSSH do Termux.
+**O Render não precisa de chave secreta do Supabase.** As operações privilegiadas ficam nas Edge Functions hospedadas pelo Supabase, que usam o contexto privilegiado fornecido pelo runtime. O navegador e o relay usam somente a chave publicável e o JWT de usuário. A chave privada SSH nunca passa pelo relay.
 
 ## Estrutura
 
 ```
 projects/ssh-openbridge/
   agent/                 # agente de saída para Termux / Node.js
-  cli/                   # cliente local para encaminhar TCP via WebSocket
+  cli/                   # cliente local de encaminhamento TCP
   dashboard/             # painel estático para Vercel
   docs/                  # arquitetura e configuração
   relay/                 # API HTTP + relay WebSocket para Render
-  supabase/schema.sql    # esquema protegido do banco
-  render.yaml            # blueprint de teste do Render
+  supabase/
+    schema.sql
+    functions/
+      ssh-openbridge-control/index.ts
+      ssh-openbridge-agent-auth/index.ts
+  render.yaml
   package.json
-  .env.example
 ```
-
-## Pré-requisitos
-
-- Node.js 20 ou superior no Termux e no computador cliente.
-- OpenSSH instalado e configurado no Termux, ouvindo apenas localmente na porta escolhida (o padrão do Termux costuma ser `8022`).
-- Projetos próprios no Supabase, Render e Vercel.
-- Um domínio/origem do painel para preencher `DASHBOARD_ORIGINS`.
 
 ## Configuração dos serviços
 
-### 1. Supabase
+### Supabase
 
-1. Crie um projeto Supabase.
-2. Abra o SQL Editor e execute o conteúdo de [supabase/schema.sql](supabase/schema.sql).
-3. Em Project Settings → API, copie a URL, a chave publicável (`sb_publishable_...`) e a chave secreta (`sb_secret_...`).
-4. A tabela fica no schema `public`, mas o SQL revoga acesso de `anon` e `authenticated`, ativa RLS e concede acesso somente ao papel privilegiado do backend. **Nunca coloque a chave secreta no painel ou no GitHub.**
-5. O Data API precisa ter o schema `public` exposto para o backend usar PostgREST. Se o projeto tiver desativado a exposição do schema, ajuste isso nas configurações da Data API; as permissões SQL continuam limitando o acesso.
+O projeto usa a tabela `public.ssh_openbridge_devices`, com RLS habilitado e sem acesso direto concedido a `anon` ou `authenticated`. As Edge Functions fazem as operações de servidor:
 
-### 2. Render
+- `ssh-openbridge-control`: exige JWT de usuário (`verify_jwt=true)); implementa listagem, criação, autorização de túnel e revogação.
+- `ssh-openbridge-agent-auth`: valida o token de 256 bits do agente (`verify_jwt=false)); o token bruto nunca é armazenado, somente SHA-256.
 
-Crie um Web Service a partir deste repositório e configure o Root Directory como `projects/ssh-openbridge`. O blueprint `render.yaml` define a build e o health check.
+As fontes ficam em `supabase/functions/`. O runtime injeta suas credenciais privilegiadas; nenhuma chave secreta precisa ser copiada para Render, Vercel, Termux ou GitHub.
 
-Configure no Render, como variáveis secretas/de ambiente:
+### Render
 
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY` (ou a chave publicável compatível)
-- `SUPABASE_SECRET_KEY` (somente no servidor)
-- `DASHBOARD_ORIGINS` (origens completas separadas por vírgula, por exemplo `https://seu-painel.vercel.app`)
-
-O plano Free serve apenas para teste e pode suspender o serviço quando estiver ocioso. Para manter o relay sempre disponível, será necessário escolher um plano que não suspenda o serviço; isso pode gerar cobrança. Nenhum serviço é criado ou contratado por este commit.
-
-### 3. Vercel
-
-Crie um projeto Vercel ligado ao mesmo repositório e defina o Root Directory como `projects/ssh-openbridge/dashboard`.
-
-Variáveis do projeto:
+O Web Service usa a raiz `projects/ssh-openbridge`, executa `npm install --omit=dev` e `npm start`. Variáveis necessárias:
 
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEY`
-- `RELAY_URL` (URL HTTPS pública do Render, sem barra final)
+- `DASHBOARD_ORIGINS` — origens completas separadas por vírgula.
 
-O painel é estático. Não recebe nem contém a chave secreta do Supabase.
+`MAX_STREAMS_PER_DEVICE` é opcional e assume 4 por padrão. O limite de 10 dispositivos por usuário é validado na Edge Function do Supabase.
+
+O plano Free pode suspender o serviço quando estiver ocioso. Para disponibilidade contínua, escolha posteriormente um plano que não suspenda o serviço; isso pode gerar cobrança.
+
+### Vercel
+
+O projeto do painel usa a raiz `projects/ssh-openbridge/dashboard` e as variáveis:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `RELAY_URL` — URL HTTPS pública do Render, sem barra final.
+
+O painel é estático e não contém credenciais privilegiadas.
 
 ## Agente no Termux
 
-Depois de cadastrar um dispositivo no painel, copie o JSON de configuração mostrado **uma única vez**. No Termux:
+Depois de cadastrar um dispositivo no painel, a configuração do agente é apresentada uma única vez. Ela inclui um token de dispositivo; trate esse token como uma senha.
 
-1. Crie o arquivo `$HOME/.config/ssh-openbridge/agent.json` com esse JSON.
-2. Restrinja a permissão do arquivo: `chmod 600 $HOME/.config/ssh-openbridge/agent.json`.
-3. Instale as dependências do projeto com `npm install`.
-4. Inicie o agente: `npm run agent`.
+O agente precisa de Node.js 20 ou superior. A configuração fica em `$HOME/.config/ssh-openbridge/agent.json`, com permissão `600`. O alvo SSH padrão é `127.0.0.1:8022`. O OpenSSH do Termux deve escutar somente em loopback.
 
-O agente reconecta automaticamente com espera progressiva quando a rede cai. Ele nunca aceita do servidor um host arbitrário: o relay envia apenas o nome lógico do alvo e o agente resolve esse nome usando a lista local do arquivo de configuração. Configure o OpenSSH do Termux para escutar somente em loopback; por exemplo, inicie-o com `sshd -p 8022 -o ListenAddress=127.0.0.1`. Prefira autenticação por chave pública.
-
-Exemplo de alvo padrão:
-
-```json
-{
-  "ssh": { "host": "127.0.0.1", "port": 8022 }
-}
-```
+O agente reconecta automaticamente quando a rede cai. Ele não aceita hosts arbitrários enviados pelo relay: usa somente destinos definidos localmente no arquivo de configuração.
 
 ## Cliente e conexão SSH
 
-No aparelho cliente:
+O cliente CLI autentica por Supabase Auth e guarda a sessão local com permissão restrita. O comando `forward` abre uma porta em `127.0.0.1`; o OpenSSH conecta a essa porta. O listener não deve ser exposto na rede pública.
 
-1. Defina `OPENBRIDGE_SUPABASE_URL` e `OPENBRIDGE_SUPABASE_PUBLISHABLE_KEY`.
-2. Execute `npm run cli -- login` para autenticar e guardar a sessão em arquivo local com permissão restrita.
-3. Execute `npm run cli -- forward --device-id ID_DO_DISPOSITIVO --target ssh --local-port 2222`.
-4. Em outro terminal, conecte usando seu usuário Termux: `ssh -p 2222 USUARIO_TERMUX@127.0.0.1`.
+## Testes
 
-O listener local é ligado somente a `127.0.0.1`; não exponha a porta encaminhada na rede pública.
+Na pasta `projects/ssh-openbridge`:
 
-## Testes locais
+```sh
+npm install
+npm run check
+npm test
+```
 
-Na pasta `projects/ssh-openbridge`, execute `npm install`, `npm run check` e `npm test`. O teste de integração usa um Supabase simulado localmente e verifica o relay, o agente e a revogação sem credenciais reais.
+O teste automatizado usa um Supabase simulado e valida autenticação, criação de dispositivo, conexão WebSocket, ida e volta TCP e revogação. Ele não substitui o teste com o Supabase real, rede móvel/Wi-Fi e o Termux do aparelho.
 
-## Segurança
+## Segurança e limitações
 
 - TLS obrigatório para relay remoto (`wss://`).
-- Token de agente aleatório de 256 bits; o banco guarda somente SHA-256.
-- Token de agente mostrado uma única vez pelo painel.
-- Revogação do dispositivo fecha a conexão ativa e invalida o token.
-- Conta proprietária verificada pelo Supabase Auth antes de acessar os dispositivos.
-- O agente aceita apenas portas de loopback configuradas localmente.
+- Tokens de agente aleatórios de 256 bits; o banco armazena somente SHA-256.
+- O token bruto do agente é mostrado somente durante a criação.
+- Revogação invalida o token no banco e fecha a conexão ativa no relay.
+- Autorização do túnel verifica o dono do dispositivo e o destino permitido.
+- O agente conecta somente a hosts de loopback configurados localmente.
 - Chaves SSH privadas nunca passam pelo relay.
 - O cliente escuta somente em loopback.
-- Não habilite logs de cabeçalhos de autorização ou corpos com tokens.
-
-## Limitações conhecidas do MVP
-
-- Um dispositivo ativo por conexão de agente.
-- O túnel é TCP sobre WebSocket, não um servidor SSH hospedado na nuvem.
-- Reinícios ou manutenção do Render encerram conexões; agente e cliente precisam reconectar.
-- O painel não é um terminal SSH. O cliente CLI abre o túnel e o OpenSSH faz a sessão.
-- O teste local automatizado cobre o fluxo TCP básico sobre WebSocket; ainda faltam testes em rede móvel/Wi-Fi, limites de abuso por IP/conta, rotação de tokens e revisão independente de segurança.
-- A disponibilidade contínua depende do plano e da operação do Render.
-
-Consulte [docs/architecture.md](docs/architecture.md) antes de configurar a implantação.
+- A lista de conexões ativas fica em memória no relay; o MVP deve usar uma única instância Render.
+- Deploys e suspensões do Render encerram conexões ativas; os clientes precisam reconectar.
+- Ainda faltam teste real no S23+, limites contra abuso por IP e revisão independente de segurança.
