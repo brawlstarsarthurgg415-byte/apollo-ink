@@ -5,7 +5,7 @@ create table if not exists public.ssh_openbridge_devices (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   name text not null check (char_length(name) between 1 and 60),
-  agent_token_hash text not null,
+  agent_token_hash text, -- SHA-256 of the active token; NULL after revocation.
   allowed_targets text[] not null default array['ssh']::text[],
   created_at timestamptz not null default now(),
   last_seen_at timestamptz,
