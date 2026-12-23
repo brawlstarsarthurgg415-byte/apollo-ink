@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
+import crypto from "node:crypto";
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(testDir, "../..");
@@ -99,81 +100,119 @@ function waitForWsMessage(ws, predicate, timeoutMs = 8000) {
 
 function supabaseStub() {
   const rows = [];
+  const hash = (value) => {
+    return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+  };
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
+    const send = (status, data) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(data));
+    };
+
     if (url.pathname === "/auth/v1/user") {
       if (req.headers.apikey !== "sb_publishable_test" ||
           req.headers.authorization !== "Bearer user-access-token") {
-        res.writeHead(401).end();
+        send(401, { error: "unauthorized" });
         return;
       }
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ id: userId }));
+      send(200, { id: userId });
       return;
     }
 
-    if (url.pathname !== "/rest/v1/ssh_openbridge_devices" ||
-        req.headers.apikey !== "sb_secret_test" ||
-        req.headers.authorization) {
-      res.writeHead(401).end();
-      return;
+    let body = {};
+    if (req.method !== "GET") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      body = raw ? JSON.parse(raw) : {};
     }
 
-    if (req.method === "GET") {
-      let found = [...rows];
-      const id = url.searchParams.get("id");
-      const owner = url.searchParams.get("owner_id");
-      const revoked = url.searchParams.get("revoked_at");
-      if (id?.startsWith("eq.")) found = found.filter((row) => row.id === id.slice(3));
-      if (owner?.startsWith("eq.")) found = found.filter((row) => row.owner_id === owner.slice(3));
-      if (revoked === "is.null") found = found.filter((row) => row.revoked_at === null);
-      const selection = url.searchParams.get("select");
-      if (selection) {
-        const keys = selection.split(",");
-        found = found.map((row) => Object.fromEntries(keys.map((key) => [key, row[key]])));
+    if (url.pathname === "/functions/v1/ssh-openbridge-agent-auth") {
+      if (req.method !== "POST" || req.headers.apikey !== "sb_publishable_test") {
+        send(401, { error: "unauthorized" });
+        return;
       }
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(found));
+      const row = rows.find((entry) =>
+        entry.id === body.device_id &&
+        entry.agent_token_hash === hash(String(body.agent_token || "")) &&
+        entry.revoked_at === null
+      );
+      if (!row) {
+        send(401, { error: "invalid_device_credentials" });
+        return;
+      }
+      row.last_seen_at = new Date().toISOString();
+      send(200, { valid: true, allowed_targets: row.allowed_targets });
       return;
     }
 
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    const payload = body ? JSON.parse(body) : {};
+    if (!url.pathname.startsWith("/functions/v1/ssh-openbridge-control")) {
+      send(404, { error: "not_found" });
+      return;
+    }
+    if (req.headers.apikey !== "sb_publishable_test" ||
+        req.headers.authorization !== "Bearer user-access-token") {
+      send(401, { error: "unauthorized" });
+      return;
+    }
 
-    if (req.method === "POST") {
+    const route = url.pathname.replace("/functions/v1/ssh-openbridge-control", "") || "/";
+    if (route === "/devices" && req.method === "GET") {
+      send(200, rows.filter((row) => row.owner_id === userId && row.revoked_at === null)
+        .map(({ id, name, created_at, last_seen_at, allowed_targets }) =>
+          ({ id, name, created_at, last_seen_at, allowed_targets })));
+      return;
+    }
+    if (route === "/devices" && req.method === "POST") {
+      const token = crypto.randomBytes(32).toString("hex");
       const row = {
         id: deviceId,
-        owner_id: payload.owner_id,
-        name: payload.name,
-        agent_token_hash: payload.agent_token_hash,
-        allowed_targets: payload.allowed_targets,
+        owner_id: userId,
+        name: body.name,
+        agent_token_hash: hash(token),
+        allowed_targets: ["ssh"],
         created_at: new Date().toISOString(),
         last_seen_at: null,
         revoked_at: null
       };
       rows.push(row);
-      const selection = url.searchParams.get("select") || "id,name,created_at,allowed_targets";
-      const publicRow = Object.fromEntries(selection.split(",").map((key) => [key, row[key]]));
-      res.writeHead(201, { "content-type": "application/json" });
-      res.end(JSON.stringify([publicRow]));
+      send(201, {
+        device: {
+          id: row.id,
+          name: row.name,
+          created_at: row.created_at,
+          allowed_targets: row.allowed_targets,
+          online: false
+        },
+        agent_token: token
+      });
       return;
     }
-
-    if (req.method === "PATCH") {
-      const id = url.searchParams.get("id");
-      const owner = url.searchParams.get("owner_id");
+    if (route === "/authorize-tunnel" && req.method === "POST") {
       const row = rows.find((entry) =>
-        entry.id === (id?.startsWith("eq.") ? id.slice(3) : entry.id) &&
-        entry.owner_id === (owner?.startsWith("eq.") ? owner.slice(3) : entry.owner_id) &&
-        (url.searchParams.get("revoked_at") !== "is.null" || entry.revoked_at === null)
+        entry.id === body.device_id &&
+        entry.owner_id === userId &&
+        entry.revoked_at === null &&
+        entry.allowed_targets.includes(body.target)
       );
-      if (row) Object.assign(row, payload);
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(row ? [row] : []));
+      send(row ? 200 : 403, row ? { authorized: true } : { error: "device_or_target_not_allowed" });
       return;
     }
-    res.writeHead(405).end();
+    const revoke = /^\/devices\/([0-9a-f-]{36})$/i.exec(route);
+    if (revoke && req.method === "DELETE") {
+      const row = rows.find((entry) =>
+        entry.id === revoke[1] && entry.owner_id === userId && entry.revoked_at === null
+      );
+      if (!row) {
+        send(404, { error: "device_not_found" });
+        return;
+      }
+      row.revoked_at = new Date().toISOString();
+      row.agent_token_hash = null;
+      send(200, { revoked: true });
+      return;
+    }
+    send(404, { error: "not_found" });
   });
 }
 
