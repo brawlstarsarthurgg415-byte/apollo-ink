@@ -40,14 +40,14 @@ function promptLine(prompt, { hidden = false } = {}) {
     let value = "";
     let finished = false;
     stdout.write(prompt);
-    if (hidden) stdin.setRawMode(true);
+    stdin.setRawMode(true);
     stdin.resume();
 
     const cleanup = () => {
       if (finished) return;
       finished = true;
       stdin.off("data", onData);
-      if (hidden) stdin.setRawMode(false);
+      stdin.setRawMode(false);
       stdin.pause();
       stdout.write("\n");
     };
