@@ -61,7 +61,7 @@ async function readBody(req, maxBytes = 16 * 1024) {
 
 function bearer(req) {
   const header = req.headers.authorization || "";
-  const match = /^Bearer\\s+(.+)$/i.exec(header);
+  const match = /^Bearer\s+(.+)$/i.exec(header);
   return match?.[1] || null;
 }
 
@@ -160,10 +160,10 @@ function rejectUpgrade(socket, status, message) {
   const body = message || "Unauthorized";
   const phrase = ({401:"Unauthorized",403:"Forbidden",429:"Too Many Requests",503:"Service Unavailable"})[status] || "Bad Request";
   socket.write(
-    `HTTP/1.1 ${status} ${phrase}\\r\\n` +
-    "Connection: close\\r\\n" +
-    "Content-Type: text/plain; charset=utf-8\\r\\n" +
-    `Content-Length: ${Buffer.byteLength(body)}\\r\\n\\r\\n` +
+    `HTTP/1.1 ${status} ${phrase}\r\n` +
+    "Connection: close\r\n" +
+    "Content-Type: text/plain; charset=utf-8\r\n" +
+    `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n` +
     body
   );
   socket.destroy();
@@ -234,7 +234,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    const revokeMatch = /^\\/v1\\/devices\\/([0-9a-f-]{36})$/.exec(url.pathname);
+    const revokeMatch = /^\/v1\/devices\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (req.method === "DELETE" && revokeMatch) {
       const user = await userFromToken(bearer(req));
       if (!user) return json(res, 401, { error: "unauthorized" });
@@ -266,8 +266,8 @@ const server = http.createServer(async (req, res) => {
 server.on("upgrade", async (req, socket, head) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
-    const agentMatch = /^\\/v1\\/agent\\/([0-9a-f-]{36})$/.exec(url.pathname);
-    const tunnelMatch = /^\\/v1\\/tunnel\\/([0-9a-f-]{36})\\/([a-z0-9_-]{1,32})$/.exec(url.pathname);
+    const agentMatch = /^\/v1\/agent\/([0-9a-f-]{36})$/.exec(url.pathname);
+    const tunnelMatch = /^\/v1\/tunnel\/([0-9a-f-]{36})\/([a-z0-9_-]{1,32})$/.exec(url.pathname);
 
     if (agentMatch) {
       const deviceId = agentMatch[1];
