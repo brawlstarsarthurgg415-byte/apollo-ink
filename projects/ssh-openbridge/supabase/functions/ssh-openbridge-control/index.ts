@@ -18,13 +18,16 @@ function routePath(req: Request) {
   const segments = new URL(req.url).pathname.split("/").filter(Boolean);
   const functionIndex = segments.indexOf("ssh-openbridge-control");
   if (functionIndex >= 0) {
-    return "/" + segments.slice(functionIndex + 1).join("/") || "/";
+    return "/" + segments.slice(functionIndex + 1).join("/");
   }
-  // Some runtimes expose only the path relative to the function entrypoint.
-  if (segments[0] === "devices" || segments[0] === "authorize-tunnel") {
+  if (segments[0] === "devices" || segments[0] === "authorize-tunnel" || segments[0] === "pairings") {
     return "/" + segments.join("/");
   }
   return "/";
+}
+
+function hex(bytes: Uint8Array) {
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
 export default {
@@ -43,30 +46,28 @@ export default {
       return reply(data ?? []);
     }
 
-    if (req.method === "POST" && route === "/devices") {
+    if (req.method === "POST" && route === "/pairings") {
       let body: { name?: unknown };
       try { body = await req.json(); } catch { return reply({ error: "invalid_json" }, 400); }
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
       if (!name) return reply({ error: "name_required" }, 400);
 
-      const { count, error: countError } = await admin.from(TABLE)
-        .select("id", { count: "exact", head: true })
-        .eq("owner_id", userId).is("revoked_at", null);
-      if (countError) return reply({ error: "device_limit_check_failed" }, 503);
-      if ((count ?? 0) >= MAX_DEVICES_PER_USER) return reply({ error: "device_limit_reached" }, 429);
-
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const agentToken = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(agentToken));
-      const hash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
-      const { data, error } = await admin.from(TABLE).insert({
-        owner_id: userId,
-        name,
-        agent_token_hash: hash,
-        allowed_targets: ["ssh"]
-      }).select("id,name,created_at,allowed_targets").single();
-      if (error || !data) return reply({ error: "device_creation_failed" }, 503);
-      return reply({ device: { ...data, online: false }, agent_token: agentToken }, 201);
+      const pairingCode = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pairingCode));
+      const pairingHash = hex(new Uint8Array(digest));
+      const { data, error } = await admin.rpc("create_ssh_openbridge_pairing", {
+        p_owner_id: userId,
+        p_device_name: name,
+        p_pairing_hash: pairingHash
+      });
+      if (error) {
+        if (String(error.message || "").includes("device_limit_reached")) {
+          return reply({ error: "device_limit_reached" }, 429);
+        }
+        console.error("pairing creation failed:", error.message);
+        return reply({ error: "pairing_creation_failed" }, 503);
+      }
+      return reply({ pairing_code: pairingCode, expires_at: data }, 201);
     }
 
     if (req.method === "POST" && route === "/authorize-tunnel") {
