@@ -9,7 +9,6 @@ CONFIG_FILE="$CONFIG_DIR/agent.json"
 LOG_FILE="$APP_DIR/agent.log"
 PID_FILE="$APP_DIR/agent.pid"
 RELAY_URL="https://apollo-ink-ssh-openbridge-relay.onrender.com"
-DEVICE_ID="c962d62c-0610-47a8-8180-d92c0ca3ac78"
 
 if ! command -v pkg >/dev/null 2>&1; then
   echo "Este instalador deve ser executado no Termux."
@@ -38,14 +37,14 @@ curl -fsSL --retry 2 "$BASE_URL/agent/src/agent.js" -o "$APP_DIR/agent.js"
 cd "$APP_DIR"
 npm install --no-save --omit=dev ws@8.23.4
 
-printf 'Dispositivo: %s\nRelay: %s\n' "$DEVICE_ID" "$RELAY_URL"
-read -r -s -p "Cole o token do agente (não aparecerá na tela): " AGENT_TOKEN
-printf '\n'
-AGENT_TOKEN="$(printf '%s' "$AGENT_TOKEN" | tr -d '\r\n[:space:]' | tr 'A-F' 'a-f')"
+read -r -p "ID do dispositivo cadastrado na sua conta: " DEVICE_ID
 if [[ ! "$DEVICE_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
-  echo "ID de dispositivo inválido no instalador."
+  echo "ID de dispositivo inválido."
   exit 1
 fi
+read -r -s -p "Token do agente (entrada oculta): " AGENT_TOKEN
+printf '\n'
+AGENT_TOKEN="$(printf '%s' "$AGENT_TOKEN" | tr -d '\r\n[:space:]' | tr 'A-F' 'a-f')"
 if [[ ! "$AGENT_TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
   unset AGENT_TOKEN
   echo "Token inválido: precisa ter 64 caracteres hexadecimais."
@@ -87,4 +86,4 @@ echo "Agente SSH OpenBridge iniciado em segundo plano."
 echo "PID: $AGENT_PID"
 echo "Log: $LOG_FILE"
 echo "Configuração protegida: $CONFIG_FILE"
-echo "Próximo requisito: servidor SSH do Termux ativo em 127.0.0.1:8022."
+echo "O servidor SSH local precisa estar ativo em 127.0.0.1:8022."
