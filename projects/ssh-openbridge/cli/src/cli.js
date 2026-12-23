@@ -2,23 +2,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { WebSocket } from "ws";
 
 const configDir = path.join(os.homedir(), ".config", "ssh-openbridge");
 const sessionPath = path.join(configDir, "session.json");
 const supabaseUrl = (process.env.OPENBRIDGE_SUPABASE_URL || "").replace(/\/$/, "");
-const anonKey = process.env.OPENBRIDGE_SUPABASE_ANON_KEY || "";
+const publishableKey = process.env.OPENBRIDGE_SUPABASE_PUBLISHABLE_KEY || process.env.OPENBRIDGE_SUPABASE_ANON_KEY || "";
 const relayUrl = (process.env.OPENBRIDGE_RELAY_URL || "").replace(/\/$/, "");
 
 async function authRequest(pathname, body) {
-  if (!supabaseUrl || !anonKey) {
-    throw new Error("Set OPENBRIDGE_SUPABASE_URL and OPENBRIDGE_SUPABASE_ANON_KEY first.");
+  if (!supabaseUrl || !publishableKey) {
+    throw new Error("Set OPENBRIDGE_SUPABASE_URL and OPENBRIDGE_SUPABASE_PUBLISHABLE_KEY first.");
   }
   const response = await fetch(`${supabaseUrl}/auth/v1/${pathname}`, {
     method: "POST",
-    headers: { apikey: anonKey, "content-type": "application/json" },
+    headers: { apikey: publishableKey, "content-type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000)
   });
@@ -33,21 +32,64 @@ async function saveSession(session) {
   try { fs.chmodSync(sessionPath, 0o600); } catch {}
 }
 
-async function login() {
-  const rl = createInterface({ input: stdin, output: stdout });
-  try {
-    const email = await rl.question("Supabase email: ");
-    const password = await rl.question("Password: ");
-    const data = await authRequest("token?grant_type=password", { email: email.trim(), password });
-    await saveSession({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      expires_at: Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)
-    });
-    console.log("Session saved locally.");
-  } finally {
-    rl.close();
+function promptLine(prompt, { hidden = false } = {}) {
+  if (!stdin.isTTY || typeof stdin.setRawMode !== "function") {
+    throw new Error("Login requires an interactive terminal so the password can be entered safely.");
   }
+  return new Promise((resolve, reject) => {
+    let value = "";
+    let finished = false;
+    stdout.write(prompt);
+    if (hidden) stdin.setRawMode(true);
+    stdin.resume();
+
+    const cleanup = () => {
+      if (finished) return;
+      finished = true;
+      stdin.off("data", onData);
+      if (hidden) stdin.setRawMode(false);
+      stdin.pause();
+      stdout.write("\n");
+    };
+
+    const onData = (chunk) => {
+      for (const char of chunk.toString("utf8")) {
+        if (char === "\u0003") {
+          cleanup();
+          reject(new Error("Login canceled."));
+          return;
+        }
+        if (char === "\r" || char === "\n") {
+          cleanup();
+          resolve(value);
+          return;
+        }
+        if (char === "\u007f" || char === "\b") {
+          value = value.slice(0, -1);
+          if (!hidden) stdout.write("\b \b");
+          continue;
+        }
+        if (char >= " " && char !== "\u007f") {
+          value += char;
+          if (!hidden) stdout.write(char);
+        }
+      }
+    };
+
+    stdin.on("data", onData);
+  });
+}
+
+async function login() {
+  const email = await promptLine("Supabase email: ");
+  const password = await promptLine("Supabase password (hidden): ", { hidden: true });
+  const data = await authRequest("token?grant_type=password", { email: email.trim(), password });
+  await saveSession({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_at: Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)
+  });
+  console.log("Session saved locally.");
 }
 
 async function getSession() {

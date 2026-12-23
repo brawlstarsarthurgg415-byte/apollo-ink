@@ -117,9 +117,14 @@ function connect() {
     if (message.type === "open") openLocalTarget(streamId, message.target);
     if (message.type === "close") closeStream(streamId, false);
   });
-  ws.on("close", () => {
+  ws.on("close", (code) => {
     for (const streamId of [...streams.keys()]) closeStream(streamId, false);
     if (stopping) return;
+    if (code === 4003) {
+      stopping = true;
+      console.error("This device was revoked. Remove its local agent configuration.");
+      return;
+    }
     const jitter = Math.floor(Math.random() * 500);
     const wait = Math.min(reconnectDelay, 30_000) + jitter;
     console.log(`Relay disconnected; reconnecting in ${Math.ceil(wait / 1000)}s.`);

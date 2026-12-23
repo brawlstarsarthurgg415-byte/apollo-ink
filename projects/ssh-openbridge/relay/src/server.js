@@ -4,8 +4,9 @@ import { WebSocketServer, WebSocket } from "ws";
 
 const PORT = Number(process.env.PORT || 10000);
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const LEGACY_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const ALLOWED_ORIGINS = new Set(
   (process.env.DASHBOARD_ORIGINS || "")
     .split(",")
@@ -16,8 +17,8 @@ const MAX_DEVICES_PER_USER = Number(process.env.MAX_DEVICES_PER_USER || 10);
 const MAX_STREAMS_PER_DEVICE = Number(process.env.MAX_STREAMS_PER_DEVICE || 4);
 const HEARTBEAT_MS = 25_000;
 
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
-  throw new Error("Missing SUPABASE_URL, SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY");
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || !SUPABASE_SECRET_KEY) {
+  throw new Error("Missing SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY or SUPABASE_SECRET_KEY");
 }
 
 const agents = new Map();
@@ -60,7 +61,7 @@ async function readBody(req, maxBytes = 16 * 1024) {
 
 function bearer(req) {
   const header = req.headers.authorization || "";
-  const match = /^Bearer\s+(.+)$/i.exec(header);
+  const match = /^Bearer\\s+(.+)$/i.exec(header);
   return match?.[1] || null;
 }
 
@@ -68,7 +69,7 @@ async function userFromToken(token) {
   if (!token) return null;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: {
-      apikey: SUPABASE_ANON_KEY,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
       authorization: `Bearer ${token}`
     },
     signal: AbortSignal.timeout(8_000)
@@ -80,10 +81,13 @@ async function userFromToken(token) {
 
 async function dbRequest(path, method = "GET", body) {
   const headers = {
-    apikey: SUPABASE_SERVICE_ROLE_KEY,
-    authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+    apikey: SUPABASE_SECRET_KEY,
     accept: "application/json"
   };
+  // Legacy service_role JWTs need Authorization; modern sb_secret keys do not.
+  if (!process.env.SUPABASE_SECRET_KEY && LEGACY_SERVICE_ROLE_KEY) {
+    headers.authorization = `Bearer ${LEGACY_SERVICE_ROLE_KEY}`;
+  }
   if (body !== undefined) {
     headers["content-type"] = "application/json";
     headers.prefer = "return=representation";
@@ -156,10 +160,10 @@ function rejectUpgrade(socket, status, message) {
   const body = message || "Unauthorized";
   const phrase = ({401:"Unauthorized",403:"Forbidden",429:"Too Many Requests",503:"Service Unavailable"})[status] || "Bad Request";
   socket.write(
-    `HTTP/1.1 ${status} ${phrase}\r\n` +
-    "Connection: close\r\n" +
-    "Content-Type: text/plain; charset=utf-8\r\n" +
-    `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n` +
+    `HTTP/1.1 ${status} ${phrase}\\r\\n` +
+    "Connection: close\\r\\n" +
+    "Content-Type: text/plain; charset=utf-8\\r\\n" +
+    `Content-Length: ${Buffer.byteLength(body)}\\r\\n\\r\\n` +
     body
   );
   socket.destroy();
@@ -230,7 +234,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    const revokeMatch = /^\/v1\/devices\/([0-9a-f-]{36})$/.exec(url.pathname);
+    const revokeMatch = /^\\/v1\\/devices\\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (req.method === "DELETE" && revokeMatch) {
       const user = await userFromToken(bearer(req));
       if (!user) return json(res, 401, { error: "unauthorized" });
@@ -262,8 +266,8 @@ const server = http.createServer(async (req, res) => {
 server.on("upgrade", async (req, socket, head) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
-    const agentMatch = /^\/v1\/agent\/([0-9a-f-]{36})$/.exec(url.pathname);
-    const tunnelMatch = /^\/v1\/tunnel\/([0-9a-f-]{36})\/([a-z0-9_-]{1,32})$/.exec(url.pathname);
+    const agentMatch = /^\\/v1\\/agent\\/([0-9a-f-]{36})$/.exec(url.pathname);
+    const tunnelMatch = /^\\/v1\\/tunnel\\/([0-9a-f-]{36})\\/([a-z0-9_-]{1,32})$/.exec(url.pathname);
 
     if (agentMatch) {
       const deviceId = agentMatch[1];
