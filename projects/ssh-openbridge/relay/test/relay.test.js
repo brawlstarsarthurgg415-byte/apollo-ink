@@ -100,6 +100,7 @@ function waitForWsMessage(ws, predicate, timeoutMs = 8000) {
 
 function supabaseStub() {
   const rows = [];
+  const pairings = new Map();
   const hash = (value) => {
     return crypto.createHash("sha256").update(value, "utf8").digest("hex");
   };
@@ -132,6 +133,34 @@ function supabaseStub() {
         send(401, { error: "unauthorized" });
         return;
       }
+      if (body.action === "pair") {
+        const pairHash = hash(String(body.pairing_code || ""));
+        const pairing = pairings.get(pairHash);
+        if (!pairing || pairing.consumed || pairing.expires_at <= Date.now()) {
+          send(401, { error: "pairing_invalid_or_expired" });
+          return;
+        }
+        pairing.consumed = true;
+        const token = crypto.randomBytes(32).toString("hex");
+        const row = {
+          id: deviceId,
+          owner_id: pairing.owner_id,
+          name: pairing.name,
+          agent_token_hash: hash(token),
+          allowed_targets: ["ssh"],
+          created_at: new Date().toISOString(),
+          last_seen_at: null,
+          revoked_at: null
+        };
+        rows.push(row);
+        send(201, {
+          device: { id: row.id, name: row.name, created_at: row.created_at, allowed_targets: row.allowed_targets },
+          agent_token: token,
+          relay_url: "http://127.0.0.1",
+          targets: { ssh: { host: "127.0.0.1", port: 8022 } }
+        });
+        return;
+      }
       const row = rows.find((entry) =>
         entry.id === body.device_id &&
         entry.agent_token_hash === hash(String(body.agent_token || "")) &&
@@ -157,6 +186,13 @@ function supabaseStub() {
     }
 
     const route = url.pathname.replace("/functions/v1/ssh-openbridge-control", "") || "/";
+    if (route === "/pairings" && req.method === "POST") {
+      const code = crypto.randomBytes(32).toString("hex");
+      const expiresAt = Date.now() + 5 * 60 * 1000;
+      pairings.set(hash(code), { owner_id: userId, name: body.name, expires_at: expiresAt, consumed: false });
+      send(201, { pairing_code: code, expires_at: new Date(expiresAt).toISOString() });
+      return;
+    }
     if (route === "/devices" && req.method === "GET") {
       send(200, rows.filter((row) => row.owner_id === userId && row.revoked_at === null)
         .map(({ id, name, created_at, last_seen_at, allowed_targets }) =>
@@ -257,20 +293,43 @@ test("relay authenticates a device and carries TCP through the local agent", { t
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { ok: true, service: "ssh-openbridge-relay", setupComplete: true });
 
-  const createdResponse = await fetch(httpBase + "/v1/devices", {
+  const pairingResponse = await fetch(httpBase + "/v1/pairings", {
     method: "POST",
     headers: {
       authorization: "Bearer user-access-token",
       "content-type": "application/json"
     },
-    body: JSON.stringify({ name: "Termux test device" })
+    body: JSON.stringify({ name: "Termux paired test device" })
   });
-  assert.equal(createdResponse.status, 201);
-  const created = await createdResponse.json();
+  assert.equal(pairingResponse.status, 201);
+  const pairing = await pairingResponse.json();
+  assert.match(pairing.pairing_code, /^[a-f0-9]{64}$/);
+  assert.ok(Date.parse(pairing.expires_at) > Date.now());
+
+  const pairedResponse = await fetch(httpBase + "/v1/pair", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pairing_code: pairing.pairing_code, device_name: "Android Termux" })
+  });
+  assert.equal(pairedResponse.status, 201);
+  const created = await pairedResponse.json();
   assert.equal(created.device.id, deviceId);
+  assert.equal(created.device.name, "Termux paired test device");
   assert.equal("agent_token_hash" in created.device, false);
-  assert.equal(typeof created.agent_token, "string");
-  assert.equal(created.agent_token.length > 30, true);
+  assert.match(created.agent_token, /^[a-f0-9]{64}$/);
+
+  const replayResponse = await fetch(httpBase + "/v1/pair", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pairing_code: pairing.pairing_code, device_name: "Second use" })
+  });
+  assert.equal(replayResponse.status, 401);
+
+  const listed = await fetch(httpBase + "/v1/devices", {
+    headers: { authorization: "Bearer user-access-token" }
+  });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).length, 1);
 
   const configDir = path.join(home, ".config", "ssh-openbridge");
   fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
