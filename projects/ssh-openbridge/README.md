@@ -75,6 +75,16 @@ O agente precisa de Node.js 20 ou superior. A configuração fica em `$HOME/.con
 
 O agente reconecta automaticamente quando a rede cai. Ele não aceita hosts arbitrários enviados pelo relay: usa somente destinos definidos localmente no arquivo de configuração.
 
+## Instalação guiada no Termux
+
+Quando o dispositivo estiver cadastrado no painel e você tiver o ID e o token de uso único, o instalador poderá ser iniciado com um único comando:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/brawlstarsarthurgg415-byte/apollo-ink/feature/ssh-openbridge/projects/ssh-openbridge/scripts/termux-install.sh | bash
+```
+
+O script instala as dependências, baixa somente o agente, pede o ID e o token (com o token oculto), grava `agent.json` com permissão `0600` e inicia o processo em segundo plano. Ele não cria senha SSH nem altera as chaves do usuário. O serviço SSH local precisa estar ativo em `127.0.0.1:8022`; essa parte será validada separadamente antes do primeiro túnel.
+
 ## Cliente e conexão SSH
 
 O cliente CLI autentica por Supabase Auth e guarda a sessão local com permissão restrita. O comando `forward` abre uma porta em `127.0.0.1`; o OpenSSH conecta a essa porta. O listener não deve ser exposto na rede pública.
