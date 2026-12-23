@@ -154,8 +154,9 @@ function closeDeviceStreams(deviceId, code = 4001, reason = "device disconnected
 
 function rejectUpgrade(socket, status, message) {
   const body = message || "Unauthorized";
+  const phrase = ({401:"Unauthorized",403:"Forbidden",429:"Too Many Requests",503:"Service Unavailable"})[status] || "Bad Request";
   socket.write(
-    `HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : "Forbidden"}\r\n` +
+    `HTTP/1.1 ${status} ${phrase}\r\n` +
     "Connection: close\r\n" +
     "Content-Type: text/plain; charset=utf-8\r\n" +
     `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n` +
@@ -347,6 +348,8 @@ server.on("upgrade", async (req, socket, head) => {
       }
 
       tunnelWss.handleUpgrade(req, socket, head, (client) => {
+        client.isAlive = true;
+        client.on("pong", () => { client.isAlive = true; });
         let streamId;
         do { streamId = crypto.randomBytes(4).readUInt32BE(0); } while (!streamId || streams.has(streamId));
         streams.set(streamId, client);
@@ -390,6 +393,14 @@ const heartbeat = setInterval(() => {
     }
     ws.isAlive = false;
     try { ws.ping(); } catch {}
+  }
+  for (const client of tunnelWss.clients) {
+    if (client.isAlive === false) {
+      try { client.terminate(); } catch {}
+      continue;
+    }
+    client.isAlive = false;
+    try { client.ping(); } catch {}
   }
 }, HEARTBEAT_MS);
 

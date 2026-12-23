@@ -81,7 +81,7 @@ Depois de cadastrar um dispositivo no painel, copie o JSON de configuração mos
 3. Instale as dependências do projeto com `npm install`.
 4. Inicie o agente: `npm run agent`.
 
-O agente reconecta automaticamente com espera progressiva quando a rede cai. Ele nunca aceita do servidor um host arbitrário: o relay envia apenas o nome lógico do alvo e o agente resolve esse nome usando a lista local do arquivo de configuração.
+O agente reconecta automaticamente com espera progressiva quando a rede cai. Ele nunca aceita do servidor um host arbitrário: o relay envia apenas o nome lógico do alvo e o agente resolve esse nome usando a lista local do arquivo de configuração. Configure o OpenSSH do Termux para escutar somente em loopback; por exemplo, inicie-o com `sshd -p 8022 -o ListenAddress=127.0.0.1`. Prefira autenticação por chave pública.
 
 Exemplo de alvo padrão:
 
