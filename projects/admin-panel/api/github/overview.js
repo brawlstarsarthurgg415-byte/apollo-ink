@@ -9,7 +9,7 @@ export default async function handler(req,res){
   const supabaseOk=await probe(process.env.SUPABASE_URL?.replace(/\/$/,"")+"/rest/v1/apollo_admin_catalog?select=slug&limit=1",process.env.SUPABASE_SERVICE_ROLE_KEY,process.env.SUPABASE_SERVICE_ROLE_KEY);
   const vercelOk=await probe("https://api.vercel.com/v9/projects?limit=1",process.env.VERCEL_TOKEN);
   const renderOk=await probe("https://api.render.com/v1/services?limit=1",process.env.RENDER_API_KEY);
-  const pullRequests=prs.map(pr=>({number:pr.number,title:pr.title,head:pr.head.ref,base:pr.base.ref,draft:pr.draft,url:pr.html_url}));
+  const pullRequests=prs.map(pr=>({number:pr.number,title:pr.title,head:pr.head.ref,base:pr.base.ref,headUrl:"https://github.com/"+config.owner+"/"+config.repo+"/tree/"+encodeURIComponent(pr.head.ref),draft:pr.draft,url:pr.html_url}));
   return json(res,200,{pullRequests,integrations:[
    {name:"GitHub",symbol:"GH",connected:vars.github,controlReady:false,detail:vars.github?"Token presente; API do repositório consultada com sucesso.":"Configure GITHUB_TOKEN com permissões mínimas."},
    {name:"Supabase",symbol:"SB",connected:!!supabaseOk,controlReady:false,detail:supabaseOk?"Banco acessível com credencial server-side.":"Verifique variáveis e aplique a migração do painel."},
