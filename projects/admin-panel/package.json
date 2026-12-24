@@ -1,0 +1,11 @@
+{
+ "name":"@apollo-link/admin-panel",
+ "version":"0.1.0",
+ "private":true,
+ "type":"module",
+ "scripts":{
+  "check":"node --check app.js && node --check api/_lib.js && node --check api/auth/login.js && node --check api/auth/session.js && node --check api/auth/logout.js && node --check api/auth/mfa.js && node --check api/projects.js && node --check api/catalog.js && node --check api/audit.js && node --check api/github/overview.js && node --check api/github/rename-plan.js && node --check api/github/rename-folder.js && node --check test/security.test.js",
+  "test":"node --test"
+ },
+ "engines":{"node":">=20"}
+}
