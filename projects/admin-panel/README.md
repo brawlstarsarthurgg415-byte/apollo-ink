@@ -13,6 +13,16 @@ Painel web privado, separado dos aplicativos Expo que já existem no repositóri
 - Limite persistente de 5 falhas em 15 minutos, com bloqueio de 30 minutos por fingerprint HMAC do IP.
 - Segundo fator TOTP opcional, com modo obrigatório configurável.
 
+## Abrir localmente para teste
+
+Com Node.js 20+ e as variáveis de desenvolvimento em um arquivo local `.env.local` (ignorado pelo Git), rode na pasta `projects/admin-panel`:
+
+```sh
+npx vercel dev
+```
+
+O Vercel CLI executa a página e as rotas serverless no endereço local indicado pelo terminal. Não use dados reais em um ambiente compartilhado. Para acesso privado pela internet, use um projeto Vercel separado como descrito abaixo.
+
 ## Hospedagem na Vercel
 
 Crie um projeto Vercel separado para este repositório:
@@ -44,7 +54,7 @@ Nunca use prefixos públicos como `NEXT_PUBLIC_` ou `VITE_` para segredos. Nunca
 
 1. Escolha explicitamente o projeto Supabase que atenderá o painel.
 2. Execute `supabase/migrations/202612240001_apollo_admin.sql` nesse projeto. As tabelas usam RLS e não concedem acesso a `anon` nem `authenticated`; as operações passam pelo servidor com `service_role`.
-3. Em **Authentication → Users**, convide/crie somente a conta definida por `APOLLO_ADMIN_EMAIL`. Use o convite e defina uma senha forte, longa e exclusiva, gerada e guardada em um gerenciador de senhas. A senha nunca é escrita em código ou enviada ao GitHub.
+3. Em **Authentication → Users**, convide/crie somente a conta definida por `APOLLO_ADMIN_EMAIL`. Use o convite e defina uma senha exclusiva de pelo menos 16 caracteres, gerada e guardada em um gerenciador de senhas. A rota de login também rejeita senhas abaixo de 12 caracteres. A senha nunca é escrita em código ou enviada ao GitHub.
 4. Desative cadastro público e configure limites de autenticação e e-mail/SMTP no Supabase.
 5. Para MFA, habilite TOTP no Supabase Auth, registre e verifique um autenticador na conta e só depois configure `REQUIRE_MFA=true`.
 6. Adicione as variáveis server-side no projeto Vercel. Valide primeiro em Preview privado antes de disponibilizar o domínio.

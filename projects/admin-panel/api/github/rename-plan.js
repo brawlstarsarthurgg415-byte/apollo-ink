@@ -24,10 +24,10 @@ export async function makePlan(oldPath,newPath,requestedRef){
  if(!files.length)throw new Error("A pasta não contém arquivos rastreados na branch base ou em PRs de rascunho.");
  if(snapshot.tree.tree.some(item=>item.path===newPath||item.path.startsWith(newPath+"/")))throw new Error("O caminho de destino já existe na branch de origem.");
  if(files.length>150)throw new Error("A renomeação ultrapassa 150 arquivos; divida a proposta para revisão.");
- let references=[];
- try{const query=encodeURIComponent('"'+oldPath+'" repo:'+config.owner+"/"+config.repo);const found=await github("/search/code?q="+query+"&per_page=100");references=(found.items||[]).map(item=>({path:item.path,url:item.html_url}));}catch{}
- const planHash=crypto.createHash("sha256").update(JSON.stringify({baseRef:ref,baseSha:snapshot.baseSha,oldPath,newPath,files:files.map(f=>[f.path,f.sha]),references:references.map(r=>r.path)})).digest("hex");
- return {baseRef:ref,baseSha:snapshot.baseSha,oldPath,newPath,files,references,planHash,risk:"A PR moverá os arquivos rastreados, mas não reescreverá referências internas automaticamente. Revise imports, caminhos de build, documentação, workflows e configurações antes do merge."};
+ let references=[],referencesScanComplete=true,referenceScanMessage="";
+ try{const query=encodeURIComponent('"'+oldPath+'" repo:'+config.owner+"/"+config.repo);const found=await github("/search/code?q="+query+"&per_page=100");references=(found.items||[]).map(item=>({path:item.path,url:item.html_url}));}catch{referencesScanComplete=false;referenceScanMessage="Busca de referências indisponível; faça uma revisão manual completa."}
+ const planHash=crypto.createHash("sha256").update(JSON.stringify({baseRef:ref,baseSha:snapshot.baseSha,oldPath,newPath,files:files.map(f=>[f.path,f.sha]),references:references.map(r=>r.path),referencesScanComplete})).digest("hex");
+ return {baseRef:ref,baseSha:snapshot.baseSha,oldPath,newPath,files,references,referencesScanComplete,referenceScanMessage,planHash,risk:"A PR moverá os arquivos rastreados, mas não reescreverá referências internas automaticamente. Revise imports, caminhos de build, documentação, workflows e configurações antes do merge."};
 }
 export default async function handler(req,res){
  if(req.method!=="POST")return json(res,405,{error:"Método não permitido."});

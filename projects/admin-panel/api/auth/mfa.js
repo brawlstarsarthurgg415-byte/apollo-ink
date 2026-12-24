@@ -1,4 +1,4 @@
-import {json,bodyOf,requireSameOrigin,requireAdmin,authFetch,writeSession,sessionFromTokens,clearLoginFailures,decodeJwt} from "../_lib.js";
+import {json,bodyOf,requireSameOrigin,requireAdmin,authFetch,writeSession,sessionFromTokens,clearLoginFailures,decodeJwt,audit} from "../_lib.js";
 export default async function handler(req,res){
  if(req.method!=="POST")return json(res,405,{error:"Método não permitido."});
  if(!requireSameOrigin(req,res))return;
@@ -16,6 +16,6 @@ export default async function handler(req,res){
   const verifyResponse=await authFetch("factors/"+encodeURIComponent(factor.id)+"/verify",{method:"POST",headers,body:JSON.stringify({challenge_id:challenge.id,code})});
   const result=await verifyResponse.json().catch(()=>({}));if(!verifyResponse.ok||!result.access_token)return json(res,401,{error:"Código de segundo fator incorreto."});
   if(decodeJwt(result.access_token).aal!=="aal2")return json(res,403,{error:"O provedor não confirmou o nível de autenticação com segundo fator."});
-  writeSession(res,sessionFromTokens(result));await clearLoginFailures(req);return json(res,200,{user:{email:auth.user.email}});
+  writeSession(res,sessionFromTokens(result));await clearLoginFailures(req);try{await audit(auth.user,"login_success",auth.user.email,{});}catch{}return json(res,200,{user:{email:auth.user.email}});
  }catch(error){return json(res,503,{error:error.message||"Falha no segundo fator."});}
 }

@@ -5,5 +5,5 @@ export default async function handler(req,res){
  const response=await supabaseAdmin("apollo_admin_audit?select=action,target,details,created_at,actor_id&order=created_at.desc&limit=100");
  if(!response.ok)return json(res,503,{error:"Histórico ainda não disponível."});
  const events=await response.json();
- return json(res,200,{events:events.map(event=>({...event,action_label:({catalog_visibility_changed:"Visibilidade do catálogo alterada",catalog_display_name_changed:"Nome de exibição alterado",folder_rename_pr_created:"Proposta de renomeação criada"})[event.action]||event.action}))});
+ return json(res,200,{events:events.map(event=>({...event,action_label:({catalog_visibility_changed:"Visibilidade do catálogo alterada",catalog_display_name_changed:"Nome de exibição alterado",folder_rename_pr_created:"Proposta de renomeação criada",login_success:"Sessão iniciada",logout:"Sessão encerrada"})[event.action]||event.action}))});
 }
