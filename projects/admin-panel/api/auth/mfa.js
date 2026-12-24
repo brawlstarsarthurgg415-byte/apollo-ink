@@ -14,7 +14,8 @@ export default async function handler(req,res){
   if(body.action!=="verify")return json(res,400,{error:"Ação de autenticação inválida."});
   const code=String(body.code||"").trim();if(!/^\d{6,8}$/.test(code))return json(res,400,{error:"Código TOTP inválido."});
   const verifyResponse=await authFetch("factors/"+encodeURIComponent(factor.id)+"/verify",{method:"POST",headers,body:JSON.stringify({challenge_id:challenge.id,code})});
-  const result=await verifyResponse.json().catch(()=>({}));if(!verifyResponse.ok||!result.access_token)return json(res,401,{error:"Código de segundo fator incorreto."});\n  if(decodeJwt(result.access_token).aal!=="aal2")return json(res,403,{error:"O provedor não confirmou o nível de autenticação com segundo fator."});
+  const result=await verifyResponse.json().catch(()=>({}));if(!verifyResponse.ok||!result.access_token)return json(res,401,{error:"Código de segundo fator incorreto."});
+  if(decodeJwt(result.access_token).aal!=="aal2")return json(res,403,{error:"O provedor não confirmou o nível de autenticação com segundo fator."});
   writeSession(res,sessionFromTokens(result));await clearLoginFailures(req);return json(res,200,{user:{email:auth.user.email}});
  }catch(error){return json(res,503,{error:error.message||"Falha no segundo fator."});}
 }
