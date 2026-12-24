@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {sealSession,unsealSession,sessionCookie,clearSessionCookie,isSameOrigin,validateProjectPath} from "../api/_lib.js";
+import catalogHandler from "../api/catalog.js";
+import renameHandler from "../api/github/rename-folder.js";
+process.env.APOLLO_SESSION_KEY=Buffer.alloc(32,7).toString("base64");
+function response(){return {headers:{},statusCode:200,body:null,setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(value){this.body=value;return this;}};}
+test("cookie de sessão cifra o conteúdo e rejeita adulteração",()=>{const session={accessToken:"access-placeholder",refreshToken:"refresh-placeholder",createdAt:Date.now()};const sealed=sealSession(session);assert.equal(sealed.includes(session.accessToken),false);assert.deepEqual(unsealSession(sealed),session);const changed=(sealed[0]==="a"?"b":"a")+sealed.slice(1);assert.equal(unsealSession(changed),null);});
+test("cookie aplica política HttpOnly, Secure e SameSite",()=>{const header=sessionCookie("ciphertext");assert.match(header,/HttpOnly/);assert.match(header,/Secure/);assert.match(header,/SameSite=Strict/);assert.match(header,/Path=\//);assert.match(clearSessionCookie(),/Max-Age=0/);});
+test("requisições com escrita exigem a mesma origem HTTPS",()=>{assert.equal(isSameOrigin({headers:{origin:"https://admin.example.com",host:"admin.example.com","x-forwarded-proto":"https"}}),true);assert.equal(isSameOrigin({headers:{origin:"https://evil.example",host:"admin.example.com","x-forwarded-proto":"https"}}),false);assert.equal(isSameOrigin({headers:{host:"admin.example.com"}}),false);});
+test("caminhos de pasta rejeitam traversal e diretórios fora do escopo",()=>{assert.equal(validateProjectPath("apps/device"),true);assert.equal(validateProjectPath("projects/ssh-openbridge"),true);assert.equal(validateProjectPath("apps/../secrets"),false);assert.equal(validateProjectPath(".git/config"),false);assert.equal(validateProjectPath("docs"),false);});
+test("alteração do catálogo exige sessão autenticada",async()=>{const res=response();await catalogHandler({method:"PATCH",headers:{origin:"https://admin.example.com",host:"admin.example.com","x-forwarded-proto":"https"},body:{slug:"apps/device",enabled:false},socket:{}},res);assert.equal(res.statusCode,401);assert.match(res.body.error,/Sessão expirada/);});
+test("renomeação exige sessão antes de qualquer chamada GitHub",async()=>{const res=response();await renameHandler({method:"POST",headers:{origin:"https://admin.example.com",host:"admin.example.com","x-forwarded-proto":"https"},body:{oldPath:"apps/device",newPath:"apps/new-device",confirm:true,planHash:"x"},socket:{}},res);assert.equal(res.statusCode,401);});
