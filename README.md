@@ -1,6 +1,8 @@
 # Apollo Ink
 
-**Apollo Ink** é o nome de uma empresa fictícia criada como conceito de projeto. No momento, ela não está formalizada nem registrada como empresa ou pessoa jurídica.
+**Apollo Code** é a marca dos projetos de software. Este repositório continua apresentando o projeto Apollo Ink e seus aplicativos; os nomes do projeto e do repositório não são alterados.
+
+**Apollo Code** é o nome escolhido para a marca dos projetos de software. A marca não está formalizada como empresa nem registrada como pessoa jurídica. **Apollo Ink** é o nome do projeto neste repositório.
 
 O projeto contém dois aplicativos Android para acompanhamento transparente da bateria de aparelhos da família.
 
